@@ -10,16 +10,22 @@ const {
   Tray,
   nativeImage,
   powerMonitor,
+  safeStorage,
   screen,
   session,
   shell,
 } = require("electron");
+if (!app.requestSingleInstanceLock()) {
+  app.exit(0);
+  return;
+}
 const fs = require("node:fs");
 const path = require("node:path");
 const { spawn } = require("node:child_process");
 const { pathToFileURL } = require("node:url");
 const { createPetLibrary } = require("./main/pet-library");
 const { createDataBackup, parseDataBackup, summarizeDataBackup, MAX_BACKUP_BYTES } = require("./main/data-backup");
+const { applyRestoreTransaction, recoverInterruptedRestore } = require("./main/data-restore-transaction");
 const {
   defaultPetSettings,
   loadPetSettings,
@@ -133,6 +139,7 @@ let musicImmersiveFocusMode = false;
 const immersivePresentation = createImmersivePresentation({ getPetWindow: () => petWindow });
 let activeLoginWindow = null;
 let nextAudioHostRequestId = 1;
+let latestAudioHostRequestId = "";
 const pendingAudioHostRequests = new Map();
 let neteaseWebPlayerWindow;
 let chatMemoryController;
@@ -203,27 +210,32 @@ app.disableHardwareAcceleration();
 // crash-looking MojoAudioOutputIPC error on every load. --enable-unsafe-swiftshader
 // re-enables the fallback for trusted local content.
 app.commandLine.appendSwitch("enable-unsafe-swiftshader");
-app.commandLine.appendSwitch("no-sandbox");
 app.commandLine.appendSwitch("disable-pinch");
 app.commandLine.appendSwitch("autoplay-policy", "no-user-gesture-required");
 function settingsPath() {
   return path.join(app.getPath("userData"), "deskpet-settings.json");
 }
 const pendingRestorePath = () => path.join(app.getPath("userData"), "deskpet-pending-restore.json");
+const restoreTargets = () => [settingsPath(), musicPlaybackStatePath()];
 
 function applyPendingDataRestore() {
   if (!fs.existsSync(pendingRestorePath())) return;
   try {
     const backup = parseDataBackup(fs.readFileSync(pendingRestorePath()));
     const inspectedSettings = backup.settings;
-    persistSettings({
-      ...inspectedSettings,
-      llm: appSettings.llm,
-      petSkinId: petLibrary.has(inspectedSettings.petSkinId) ? inspectedSettings.petSkinId : defaultPetSettings.petSkinId,
+    const restored = applyRestoreTransaction(pendingRestorePath(), restoreTargets(), () => {
+      const settings = savePetSettings(settingsPath(), {
+        ...inspectedSettings,
+        llm: appSettings.llm,
+        petSkinId: petLibrary.has(inspectedSettings.petSkinId) ? inspectedSettings.petSkinId : defaultPetSettings.petSkinId,
+      }, { safeStorage, previousLlm: appSettings.llm });
+      const playback = savePlaybackState(musicPlaybackStatePath(), backup.playback);
+      return { settings, playback };
     });
-    persistMusicPlaybackState(backup.playback);
-    fs.unlinkSync(pendingRestorePath());
+    appSettings = restored.settings;
+    musicPlaybackState = restored.playback;
   } catch (error) {
+    if (fs.existsSync(`${pendingRestorePath()}.journal`)) throw error;
     console.warn("[backup] could not restore data", error.code || error.name);
   }
 }
@@ -442,8 +454,8 @@ function saveMusicResume() {
   }
 }
 
-function persistSettings(nextSettings = appSettings) {
-  appSettings = savePetSettings(settingsPath(), nextSettings);
+function persistSettings(nextSettings = appSettings, { clearApiKey = false } = {}) {
+  appSettings = savePetSettings(settingsPath(), nextSettings, { safeStorage, previousLlm: appSettings.llm, clearApiKey });
   return appSettings;
 }
 
@@ -608,7 +620,7 @@ function sendFocusHostControl(payload = {}) {
 }
 
 function sendSettingsToPet() {
-  sendPetCommand(`settings:${encodeURIComponent(JSON.stringify(appSettings))}`);
+  sendPetCommand(`settings:${encodeURIComponent(JSON.stringify(createPublicSettingsSnapshot(appSettings)))}`);
 }
 
 function sendMusicPanelCommand(view) {
@@ -979,7 +991,7 @@ function createPetWindow() {
   appSettings = persistSettings({ ...appSettings, position: safePosition });
 
   petWindow.webContents.once("did-finish-load", () => {
-    sendPetCommand(`settings:${encodeURIComponent(JSON.stringify(appSettings))}`);
+    sendSettingsToPet();
     sendPetCommand(`size:${appSettings.sizePercent}`);
     sendPetCommand(`speed:${appSettings.speedPercent}`);
     sendPetCommand(`pet-state:${encodeURIComponent(JSON.stringify(appSettings.petState))}`);
@@ -1603,10 +1615,18 @@ function installNeteaseMediaHeaderPatch(sess = session.defaultSession) {
 app.whenReady().then(() => {
   Menu.setApplicationMenu(null);
   installNeteaseMediaHeaderPatch();
-  appSettings = reconcileFocusProgress(loadPetSettings(settingsPath()));
-  if (!petLibrary.has(appSettings.petSkinId)) appSettings.petSkinId = defaultPetSettings.petSkinId;
-  musicPlaybackState = loadPlaybackState(musicPlaybackStatePath());
-  applyPendingDataRestore();
+  try {
+    recoverInterruptedRestore(pendingRestorePath(), restoreTargets());
+    appSettings = reconcileFocusProgress(loadPetSettings(settingsPath(), { safeStorage }));
+    if (!petLibrary.has(appSettings.petSkinId)) appSettings.petSkinId = defaultPetSettings.petSkinId;
+    musicPlaybackState = loadPlaybackState(musicPlaybackStatePath());
+    applyPendingDataRestore();
+  } catch (error) {
+    console.error("[startup] could not read local data", error.code || error.name);
+    dialog.showErrorBox("DeskPet", "无法读取或恢复本地数据。应用已停止启动，原数据保留在用户数据目录。");
+    app.exit(1);
+    return;
+  }
   createPetWindow();
   createTray();
   focusSystem = registerFocusSystem({
@@ -1621,6 +1641,10 @@ app.whenReady().then(() => {
       createPetWindow();
     }
   });
+});
+
+app.on("second-instance", () => {
+  if (petWindow && !petWindow.isDestroyed()) showPetWindow();
 });
 
 app.on("window-all-closed", () => {
@@ -1686,7 +1710,7 @@ ipcMain.handle("window:set-size", (_event, { size }) => {
 registerSettingsIpc({
   ipcMain,
   getSettings: () => appSettings,
-  persistSettings: (settings) => persistSettings(settings),
+  persistSettings,
   normalizeSettings: normalizePetSettings,
   broadcastSettings,
   refreshTray: refreshTrayMenu,
@@ -1703,6 +1727,7 @@ registerSettingsIpc({
     focusImmersiveWindow,
     musicImmersiveWindow,
   ]),
+  isAiSettingsSender: (event) => isRegisteredWindowSender(event, [settingsWindow]),
   onSideEffectError: (name, error) => logSideEffectError(`settings-${name}`, error),
 });
 
@@ -1800,7 +1825,10 @@ ipcMain.handle("music:web-play-song", async (_event, { id } = {}) => {
   return result;
 });
 
-ipcMain.handle("music:play-audio-url", async (_event, payload = {}) => {
+ipcMain.handle("music:play-audio-url", async (event, payload = {}) => {
+  if (!isLocalRendererSender(event, rendererRoot)) {
+    return { success: false, error: "invalid-sender" };
+  }
   if (!petWindow || petWindow.isDestroyed()) {
     return { success: false, error: "no-pet-window" };
   }
@@ -1823,6 +1851,10 @@ ipcMain.handle("music:play-audio-url", async (_event, payload = {}) => {
   };
   console.log("[music:play-audio-url] requested id=", safePayload.songId, "title=", safePayload.title);
   const requestId = `audio-host-${Date.now()}-${nextAudioHostRequestId++}`;
+  latestAudioHostRequestId = requestId;
+  const host = petWindow.webContents;
+  const loadLyrics = payload.loadLyrics === true && /^\d+$/.test(safePayload.songId)
+    && !safePayload.lyric && !safePayload.tlyric;
   return new Promise((resolve) => {
     const timeout = setTimeout(() => {
       pendingAudioHostRequests.delete(requestId);
@@ -1836,8 +1868,18 @@ ipcMain.handle("music:play-audio-url", async (_event, payload = {}) => {
         method: "audio-host",
         songId: safePayload.songId,
       });
+      if (result?.success && loadLyrics && latestAudioHostRequestId === requestId) {
+        void musicController.getLyric(safePayload.songId).then((lyrics) => {
+          if (!lyrics?.success || latestAudioHostRequestId !== requestId || host.isDestroyed()) return;
+          host.send("pet:command", `music:audio-lyrics:${encodeURIComponent(JSON.stringify({
+            playbackId: requestId,
+            lyric: typeof lyrics.lyric === "string" ? lyrics.lyric.slice(0, 256000) : "",
+            tlyric: typeof lyrics.tlyric === "string" ? lyrics.tlyric.slice(0, 256000) : "",
+          }))}`);
+        }).catch(() => {});
+      }
     });
-    petWindow.webContents.send(
+    host.send(
       "pet:command",
       `music:play-audio-url:${encodeURIComponent(JSON.stringify({ ...safePayload, requestId }))}`,
     );

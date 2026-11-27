@@ -1,6 +1,6 @@
 {
   "name": "desk-play-pet",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "private": true,
   "description": "Desktop pet with music, focus timer, and optional AI chat.",
   "main": "src/main.js",
@@ -8,9 +8,9 @@
     "name": "DeskPet"
   },
   "dependencies": {
+    "iconv-lite": "^0.6.3",
     "node-fetch": "^3.3.2",
-    "qrcode": "^1.5.4",
-    "iconv-lite": "^0.6.3"
+    "qrcode": "^1.5.4"
   },
   "scripts": {
     "start": "node scripts/start-electron.js",
@@ -22,6 +22,7 @@
     "e2e:ux": "node scripts/start-electron.js --e2e-ux",
     "e2e:data-restore": "electron scripts/e2e-data-restore.js",
     "e2e:music-listen": "electron scripts/e2e-music-listen.js",
+    "e2e:music": "electron scripts/e2e-music-panel.js",
     "audit:release": "node scripts/release-audit.js",
     "pack": "npm run audit:release && electron-builder --win --dir --publish never",
     "package:portable": "node scripts/create-portable-zip.js",
@@ -29,7 +30,7 @@
     "dist:win": "npm run audit:release && electron-builder --win nsis --publish never && npm run package:portable"
   },
   "devDependencies": {
-    "electron": "^37.4.0",
+    "electron": "45.5.0",
     "electron-builder": "^25.1.8"
   },
   "build": {
@@ -55,7 +56,14 @@
       }
     ],
     "win": {
-      "target": [{ "target": "nsis", "arch": ["x64"] }],
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
       "icon": "build/icon.png"
     },
     "nsis": {

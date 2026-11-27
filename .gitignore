@@ -10,7 +10,14 @@ release/
 .runtime/
 .runtime-user-data*/
 .env
-.env.local
+.env.*
+!.env.example
+deskpet-settings.json*
+deskpet-pending-restore.json*
+netease-session.json*
+music-playback-state.json*
+chat-memory-state.json*
+DeskPet-backup*.json
 AGENTS.md
 CLAUDE.md
 # Local source art, drafts, and upstream references; not runtime assets.

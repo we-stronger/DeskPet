@@ -2018,6 +2018,14 @@
       return;
     }
 
+    if (command.startsWith("music:audio-lyrics:")) {
+      try {
+        const payload = JSON.parse(decodeURIComponent(command.slice("music:audio-lyrics:".length)));
+        window.DeskpetAudioPlayer?.setLyrics(payload);
+      } catch { /* Lyrics are optional; malformed updates must not stop playback. */ }
+      return;
+    }
+
     if (command.startsWith("music:play-audio-url:")) {
       const encoded = command.slice("music:play-audio-url:".length);
       try {
@@ -2035,6 +2043,7 @@
           ensureAudioStatusSubscription();
           window.DeskpetAudioPlayer.playUrl(payload.url, {
             songId: payload.songId || "",
+            playbackId: payload.requestId,
             title: payload.title || "",
             artist: payload.artist || "",
             coverUrl: payload.coverUrl || "",
@@ -2049,7 +2058,7 @@
               setMusicStatus(`${title}${artist}`, { playing: true });
               reportAudioHostResult({ success: true });
             } else {
-              setMusicStatus("播放失败", { playing: false });
+              if (result?.error !== "playback-superseded") setMusicStatus("播放失败", { playing: false });
               reportAudioHostResult({
                 success: false,
                 error: (result && result.error) || "audio-host-failed",

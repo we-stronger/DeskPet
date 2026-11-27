@@ -9,6 +9,13 @@ function createPublicSettingsSnapshot(settings) {
   return snapshot;
 }
 
+function createAiSettingsSnapshot(settings) {
+  const { model, endpoint, systemPrompt, apiKey, keyCiphertext } = settings.llm || {};
+  return { ...createPublicSettingsSnapshot(settings), llm: {
+    model, endpoint, systemPrompt, hasApiKey: Boolean(apiKey || keyCiphertext),
+  } };
+}
+
 function runSettingsSideEffect(name, effect, onSideEffectError) {
   try {
     effect();
@@ -33,6 +40,7 @@ function registerSettingsIpc({
   onSideEffectError = () => {},
   isAllowedSettingsSender = () => false,
   isRestrictedSettingsSender = () => false,
+  isAiSettingsSender = () => false,
   rendererRoot,
 } = {}) {
   const invalidSender = (event) => !isAllowedSettingsSender(event)
@@ -48,9 +56,27 @@ function registerSettingsIpc({
       : {};
     const allowedPatch = restricted
       ? { focusImmersivePetMode: requestedPatch.focusImmersivePetMode }
-      : requestedPatch;
-    const normalized = normalizeSettings({ ...(getSettings() || {}), ...allowedPatch });
-    const saved = persistSettings(normalized);
+      : { ...requestedPatch };
+    const current = getSettings() || {};
+    delete allowedPatch.llm;
+    const canEditAi = !restricted && isAiSettingsSender(event);
+    let clearApiKey = false;
+    if (canEditAi && requestedPatch.llm && typeof requestedPatch.llm === "object") {
+      const llm = requestedPatch.llm;
+      allowedPatch.llm = { ...current.llm };
+      for (const field of ["apiKey", "model", "endpoint", "systemPrompt"]) {
+        if (typeof llm[field] === "string") allowedPatch.llm[field] = llm[field];
+      }
+      clearApiKey = llm.apiKey === "";
+    }
+    const normalized = normalizeSettings({ ...current, ...allowedPatch });
+    let saved;
+    try {
+      saved = persistSettings(normalized, { clearApiKey });
+    } catch (error) {
+      if (error.code !== "secure-storage-unavailable") throw error;
+      return { success: false, error: error.code };
+    }
     const publicSettings = createPublicSettingsSnapshot(saved);
     runSettingsSideEffect(
       "broadcastSettings",
@@ -62,7 +88,7 @@ function registerSettingsIpc({
       const petWindow = getPetWindow();
       if (!petWindow || event?.sender !== petWindow.webContents) sendSettingsToPet();
     }, onSideEffectError);
-    return restricted ? publicSettings : saved;
+    return canEditAi ? createAiSettingsSnapshot(saved) : publicSettings;
   });
 
   ipcMain.handle("settings:get", (event) => {
@@ -70,9 +96,9 @@ function registerSettingsIpc({
       return { success: false, error: "invalid-sender" };
     }
     const normalized = normalizeSettings(getSettings() || {});
-    return isRestrictedSettingsSender(event)
-      ? createPublicSettingsSnapshot(normalized)
-      : normalized;
+    return isAiSettingsSender(event) && !isRestrictedSettingsSender(event)
+      ? createAiSettingsSnapshot(normalized)
+      : createPublicSettingsSnapshot(normalized);
   });
 }
 

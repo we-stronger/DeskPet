@@ -186,6 +186,13 @@
     return currentSource;
   }
 
+  function setLyrics({ playbackId, lyric, tlyric } = {}) {
+    if (!currentAudio || !playbackId || currentMeta?.playbackId !== playbackId) return false;
+    currentLyrics = mergeLyrics(lyric, tlyric);
+    updateCurrentLyric();
+    return true;
+  }
+
   function seekTo(time) {
     if (!currentAudio || !currentSource || !Number.isFinite(Number(time))) {
       return { success: false, error: "no-current-source", currentTime: 0 };
@@ -251,5 +258,6 @@
     onStateChange,
     togglePlayPause,
     setVolume,
+    setLyrics,
   };
 })(typeof window !== "undefined" ? window : globalThis);

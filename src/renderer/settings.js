@@ -289,7 +289,7 @@
       const updated = await bridge.updateSettings(patch || {});
       const error = responseError(updated);
       if (error) {
-        lastSaveError = error;
+        lastSaveError = error === "secure-storage-unavailable" ? "系统安全存储暂不可用，密钥未保存" : error;
         return null;
       }
       cachedSettings = updated || cachedSettings;
@@ -679,9 +679,9 @@
   const promptInput = document.getElementById("settings-llm-prompt");
   const promptReset = document.getElementById("settings-llm-prompt-reset");
   const saveLlmButton = document.getElementById("settings-llm-save");
+  const clearLlmButton = document.getElementById("settings-llm-clear");
 
   const DEFAULT_LLM = {
-    apiKey: "",
     model: "glm-4-flash",
     endpoint: "https://open.bigmodel.cn/api/paas/v4",
     systemPrompt: "",
@@ -699,23 +699,38 @@
     });
   }
 
-  if (saveLlmButton) {
-    saveLlmButton.addEventListener("click", async () => {
+  function updateLlmCredentialField(llm) {
+    apiKeyInput.value = "";
+    apiKeyInput.type = "password";
+    apiKeyInput.placeholder = llm?.hasApiKey ? "已保存 · 输入可替换" : "输入 API Key";
+    clearLlmButton.disabled = !llm?.hasApiKey;
+  }
+
+  async function saveLlm({ clear = false } = {}) {
+    saveLlmButton.disabled = true;
+    clearLlmButton.disabled = true;
+    try {
       const model = (modelInput && modelInput.value ? modelInput.value : "").trim() || DEFAULT_LLM.model;
       const endpoint = (endpointInput.value || "").trim() || DEFAULT_LLM.endpoint;
       const systemPrompt = promptInput.value || "";
-      // API key: trim, but preserve empty so the user can intentionally
-      // clear it (in which case llm:chat will return missing-api-key).
       const apiKey = (apiKeyInput.value || "").trim();
-      await saveWithFeedback({
-        llm: { apiKey, model, endpoint, systemPrompt },
+      const updated = await saveWithFeedback({
+        llm: { model, endpoint, systemPrompt, ...(clear ? { apiKey: "" } : apiKey ? { apiKey } : {}) },
       }, {
         pendingMessage: "正在保存 AI 设置…",
         successMessage: "AI 设置已保存",
         errorMessage: "AI 设置保存失败",
       });
-    });
+      if (updated) updateLlmCredentialField(updated.llm);
+    } finally {
+      saveLlmButton.disabled = false;
+      clearLlmButton.disabled = !cachedSettings?.llm?.hasApiKey;
+    }
   }
+  saveLlmButton?.addEventListener("click", () => saveLlm());
+  clearLlmButton?.addEventListener("click", () => {
+    if (window.confirm("清除已保存的 API Key？")) saveLlm({ clear: true });
+  });
 
   // ---- initial populate ----------------------------------------------
 
@@ -772,10 +787,6 @@
     if (modelInput) modelInput.value = llm.model || DEFAULT_LLM.model;
     if (endpointInput) endpointInput.value = llm.endpoint || DEFAULT_LLM.endpoint;
     if (promptInput) promptInput.value = llm.systemPrompt || "";
-    if (apiKeyInput) {
-      // Always reflect the saved key in the (masked) input so the user
-      // can decide whether to overwrite it.
-      apiKeyInput.value = llm.apiKey || "";
-    }
+    if (apiKeyInput && clearLlmButton) updateLlmCredentialField(llm);
   })();
 })();

@@ -9,10 +9,11 @@ npm.cmd ci
 npm.cmd test
 npm.cmd run e2e:ux
 npm.cmd run e2e:data-restore
+npm.cmd run e2e:music
 npm.cmd run audit:release
 ```
 
-使用 `npm.cmd` 可避开 Windows PowerShell 对 `npm.ps1` 的脚本策略限制。端到端测试在独立数据目录中检查主界面、专注、设置和备份恢复；`e2e:music-listen` 检查音乐入口和动作预览。真实扫码登录、在线播放和 Windows 安装流程需另外验收。需要排查启动时，可分别运行 `smoke`、`smoke:focus-center`、`smoke:focus-immersive` 和 `smoke:immersive`。
+使用 `npm.cmd` 可避开 Windows PowerShell 对 `npm.ps1` 的脚本策略限制。端到端测试在独立数据目录中检查专注、设置、备份恢复、单实例和本地音频；`e2e:music` 用模拟接口验证扫码界面、搜索和歌单，`e2e:music-listen` 检查音乐入口及动作预览。真实扫码登录、在线播放和 Windows 安装流程需另外验收。需要排查启动时，可分别运行 `smoke`、`smoke:focus-center`、`smoke:focus-immersive` 和 `smoke:immersive`。
 
 ## 打包
 

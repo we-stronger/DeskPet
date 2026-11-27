@@ -167,7 +167,7 @@
               </div>
               <div class="settings-row">
                 <label class="settings-window__label" for="settings-llm-apikey">API Key</label>
-                <div class="settings-window__apikey-row"><input id="settings-llm-apikey" type="password" autocomplete="off" placeholder="留空表示未配置" /><button id="settings-llm-apikey-toggle" type="button" class="settings-window__apikey-eye" aria-label="显示或隐藏 API Key">显示</button></div>
+                <div class="settings-window__apikey-row"><input id="settings-llm-apikey" type="password" autocomplete="off" placeholder="输入 API Key" /><button id="settings-llm-apikey-toggle" type="button" class="settings-window__apikey-eye" aria-label="显示或隐藏输入的 API Key">显示</button></div>
                 <p class="settings-window__help">凭据仅保存在本机设置中。</p>
               </div>
             </div>
@@ -175,7 +175,7 @@
               <h2>系统提示词</h2>
               <div class="settings-row"><label class="settings-window__label" for="settings-llm-prompt">提示词（可选）</label><textarea id="settings-llm-prompt" rows="4" placeholder="定义桌宠回复时的角色和语气"></textarea><div class="settings-window__prompt-actions"><button id="settings-llm-prompt-reset" type="button">恢复默认</button></div></div>
             </div>
-            <div class="settings-window__save-row"><button id="settings-llm-save" type="button" class="settings-window__primary">保存 AI 设置</button></div>
+            <div class="settings-window__save-row"><button id="settings-llm-clear" type="button" disabled>清除密钥</button><button id="settings-llm-save" type="button" class="settings-window__primary">保存 AI 设置</button></div>
           </section>
 
           <section id="settings-panel-data" class="settings-window__panel" data-panel="data" role="tabpanel" aria-labelledby="settings-tab-data" hidden>

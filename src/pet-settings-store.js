@@ -161,6 +161,8 @@ function normalizeLlmSettings(llm) {
   }
   return {
     apiKey: typeof llm.apiKey === "string" ? llm.apiKey : defaults.apiKey,
+    ...(typeof llm.keyCiphertext === "string" && llm.keyCiphertext
+      ? { keyCiphertext: llm.keyCiphertext } : {}),
     model: typeof llm.model === "string" && llm.model.trim()
       ? llm.model.trim()
       : defaults.model,
@@ -517,10 +519,19 @@ function normalizePetSettings(settings = {}) {
   };
 }
 
-function loadPetSettings(settingsPath) {
+function loadPetSettings(settingsPath, { safeStorage } = {}) {
   try {
     const raw = fs.readFileSync(settingsPath, "utf8");
-    return normalizePetSettings(JSON.parse(raw));
+    const settings = normalizePetSettings(JSON.parse(raw));
+    if (settings.llm.keyCiphertext) {
+      settings.llm.apiKey = "";
+      try {
+        if (safeStorage?.isEncryptionAvailable()) {
+          settings.llm.apiKey = safeStorage.decryptString(Buffer.from(settings.llm.keyCiphertext, "base64"));
+        }
+      } catch { /* Preserve the protected value even when this account cannot decrypt it. */ }
+    }
+    return settings;
   } catch (error) {
     if (error.code !== "ENOENT" && error.name !== "SyntaxError") {
       throw error;
@@ -529,12 +540,34 @@ function loadPetSettings(settingsPath) {
   }
 }
 
-function savePetSettings(settingsPath, settings) {
+function savePetSettings(settingsPath, settings, { safeStorage, previousLlm, clearApiKey = false } = {}) {
   const normalized = normalizePetSettings(settings);
+  const { apiKey, keyCiphertext: _unused, ...preferences } = normalized.llm;
+  const unchanged = apiKey === previousLlm?.apiKey;
+  let keyCiphertext = !clearApiKey && unchanged ? previousLlm.keyCiphertext : "";
+  let legacyKey = "";
+  if (apiKey && !clearApiKey && !keyCiphertext) {
+    try {
+      if (!safeStorage?.isEncryptionAvailable()) throw new Error("encryption-unavailable");
+      keyCiphertext = safeStorage.encryptString(apiKey).toString("base64");
+    } catch {
+      if (!unchanged) {
+        throw Object.assign(new Error("secure-storage-unavailable"), { code: "secure-storage-unavailable" });
+      }
+      // Retain an existing legacy key until it can be migrated, never save a new one in plaintext.
+      legacyKey = apiKey;
+    }
+  }
+  const protectedKey = keyCiphertext ? { keyCiphertext } : {};
+  normalized.llm = { ...preferences, apiKey: clearApiKey ? "" : apiKey, ...protectedKey };
+  const disk = {
+    ...normalized,
+    llm: { ...preferences, ...protectedKey, ...(legacyKey ? { apiKey: legacyKey } : {}) },
+  };
   const dir = path.dirname(settingsPath);
   fs.mkdirSync(dir, { recursive: true });
   const tmpPath = `${settingsPath}.tmp`;
-  fs.writeFileSync(tmpPath, `${JSON.stringify(normalized, null, 2)}\n`, "utf8");
+  fs.writeFileSync(tmpPath, `${JSON.stringify(disk, null, 2)}\n`, "utf8");
   fs.renameSync(tmpPath, settingsPath);
   return normalized;
 }

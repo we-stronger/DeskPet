@@ -347,11 +347,8 @@
     if (!(urlResult && urlResult.success && urlResult.url)) {
       return mediaError.normalizeMediaError(urlResult && (urlResult.error || urlResult), { songId });
     }
-    const lyrics = await fetchLyrics(songId, bridge);
-    if (!isCurrentPlayRequest(requestId)) return cancelledResult(songId);
     const meta = {
       ...(deps && deps.meta && typeof deps.meta === "object" ? deps.meta : {}),
-      ...lyrics,
       songId,
     };
     if (typeof bridge.playAudioUrlInPet === "function") {
@@ -359,6 +356,7 @@
         ...meta,
         url: urlResult.url,
         songId,
+        loadLyrics: true,
       }).catch(() => null);
       if (!isCurrentPlayRequest(requestId)) return cancelledResult(songId);
       if (hosted && hosted.success) {
@@ -369,9 +367,14 @@
     if (!audioPlayer || typeof audioPlayer.playUrl !== "function") {
       return mediaError.normalizeMediaError("audio-player-unavailable", { songId });
     }
-    const audioResult = await audioPlayer.playUrl(urlResult.url, meta);
+    const audioResult = await audioPlayer.playUrl(urlResult.url, { ...meta, playbackId: requestId });
     if (!isCurrentPlayRequest(requestId)) return cancelledResult(songId);
     if (audioResult && audioResult.success) {
+      if (!meta.lyric && typeof audioPlayer.setLyrics === "function") {
+        void fetchLyrics(songId, bridge).then((lyrics) => {
+          if (isCurrentPlayRequest(requestId)) audioPlayer.setLyrics({ ...lyrics, playbackId: requestId });
+        }).catch(() => {});
+      }
       return { ...audioResult, songId, method: "audio" };
     }
     const error = (audioResult && audioResult.error) || "audio-play-failed";
