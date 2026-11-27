@@ -134,6 +134,8 @@
       title: item.querySelector("strong")?.textContent?.trim() || "",
       artist: artistFromSongRow(item),
       playlistId,
+      coverUrl: item.getAttribute("data-cover-url") || "",
+      liked: item.querySelector(".music-panel-like-song")?.getAttribute("aria-pressed") === "true",
     })).filter((item) => item.id);
   }
 
@@ -214,10 +216,11 @@
       return { html: '<div class="music-window__empty">输入歌曲或歌手开始搜索。</div>', status: "", searchbar: true };
     }
     setStatus("我帮你找找。", "info");
+    setContent('<div class="music-window__empty">正在搜索…</div>');
     const result = await bridge.searchMusic(keyword, 30).catch(() => null);
     if (!result || !result.success) {
       return {
-        html: searchView.renderSongList([], { emptyText: "没有找到结果。" }),
+        html: '<div class="music-window__empty"><strong>搜索失败</strong> <button type="button" data-search-retry>重试</button></div>',
         status: errorText(result && result.error),
         statusTone: "error",
         searchbar: true,
@@ -278,7 +281,7 @@
     const service = root.DeskpetMusicPlaybackService;
     const state = service ? await service.syncPlaybackState(bridge) : { queue: [], currentIndex: -1 };
     return {
-      html: searchView.renderPlaybackList(state.queue, { kind: "queue", currentIndex: state.currentIndex }),
+      html: searchView.renderPlaybackList(state.queue, { ...state, kind: "queue" }),
       status: state.queue.length ? `队列中有 ${state.queue.length} 首歌曲。` : "播放队列为空。",
       statusTone: state.queue.length ? "ok" : "empty",
     };
@@ -420,7 +423,7 @@
       "empty-keyword": "想听什么？",
       "empty-playlist-id": "没有选中歌单。",
     };
-    return map[error] || `操作失败：${error}`;
+    return root.DeskpetMusicFeedback?.errorText(error, map[error] || fallback) || map[error] || "操作失败，请稍后重试。";
   }
 
   async function runBusyAction(button, action) {
@@ -441,13 +444,16 @@
 
   // --- View dispatcher: looks at the top of the stack and renders it ---
 
+  let viewRequest = 0;
   async function renderTop() {
+    const request = ++viewRequest;
     const top = stack[stack.length - 1];
     if (!top) {
       setActiveTab("search");
       showSearchbar(true);
       showNavRow(false);
       const view = await fetchSearch("");
+      if (request !== viewRequest) return;
       setContent(view.html);
       setStatus(view.status || "", view.statusTone || null);
       return;
@@ -470,6 +476,7 @@
       case "lyrics":           view = { html: renderLyrics(top.entries), status: top.songName ? `歌词：${top.songName}` : "歌词", statusTone: "ok" }; break;
       default:                 view = { html: "", status: "" };
     }
+    if (request !== viewRequest) return;
     setContent(view.html || "");
     setStatus(view.status || "", view.statusTone || null);
   }
@@ -493,6 +500,17 @@
 
   // --- Event wiring ---
 
+  let navigationReady = false;
+  let pendingNavigation = null;
+  function navigateMusic(intent = {}) {
+    if (!navigationReady) { pendingNavigation = intent; return; }
+    const name = ["search", "playlists", "daily", "charts", "fm", "queue", "history"].includes(intent.view) ? intent.view : "search";
+    if (searchInput && name === "search") searchInput.value = intent.query || "";
+    resetStack({ tab: ["queue", "history"].includes(name) ? "search" : name, name, keyword: intent.query || "", navTitle: name === "queue" ? "播放队列" : name === "history" ? "播放历史" : "" });
+  }
+  const unsubscribeNavigation = bridge.onMusicNavigate?.(navigateMusic);
+  root.addEventListener("beforeunload", () => unsubscribeNavigation?.());
+
   function onTabClick(event) {
     const tab = event.currentTarget;
     const name = tab.dataset.tab;
@@ -509,6 +527,12 @@
   function onContentClick(event) {
     const target = event.target instanceof Element ? event.target : null;
     if (!target) return;
+    if (target.closest("[data-search-retry]")) {
+      const previous = stack[stack.length - 1]?.keyword;
+      if (searchInput && previous) searchInput.value = previous;
+      onSearchSubmit();
+      return;
+    }
     const backBtn = target.closest(".music-panel-back-btn");
     if (backBtn) { popView(); return; }
     const openSong = target.closest(".music-panel-open-song");
@@ -600,7 +624,12 @@
       queue: kind === "queue" ? state.queue : undefined,
       mode: state.mode,
       playlistId: item.playlistId,
-      meta: { title: item.title, artist: item.artist },
+      meta: {
+        title: item.title,
+        artist: item.artist,
+        liked: item.liked === true,
+        coverUrl: item.coverUrl || "",
+      },
       setStatus,
       logger: root.console,
     }));
@@ -738,7 +767,12 @@
       queue: queueFromCurrentSongList(),
       mode: normalizedMode,
       playlistId: currentPlaylistId(),
-      meta: { title: first.title, artist: first.artist },
+      meta: {
+        title: first.title,
+        artist: first.artist,
+        liked: first.liked === true,
+        coverUrl: first.coverUrl || "",
+      },
       setStatus,
       logger: root.console,
     });
@@ -833,6 +867,8 @@
     }
     if (contentEl) {
       contentEl.addEventListener("click", onContentClick);
+      const detachQueue = root.DeskpetMusicQueueControls?.attach({ element: contentEl, bridge, feedback: setStatus, onChanged: () => renderTop() });
+      root.addEventListener("beforeunload", () => detachQueue?.(), { once: true });
     }
     if (searchInput) {
       searchInput.addEventListener("keydown", (event) => {
@@ -852,6 +888,10 @@
     document.querySelector("#music-window-history-btn")?.addEventListener("click", () => {
       resetStack({ tab: currentTab, name: "history", navTitle: "播放历史" });
     });
+    document.querySelector("#music-window-immersive-btn")?.addEventListener("click", async () => {
+      const result = await bridge.openImmersiveMusic?.().catch(() => null);
+      setStatus(result && result.success ? "已进入沉浸式播放器" : "全屏播放器打开失败");
+    });
 
     // Initial view: empty search.
     await root.DeskpetMusicPlaybackService?.connectPlaybackState(bridge);
@@ -863,9 +903,10 @@
         }
       });
     }
-    stack.push({ tab: "search", name: "search", keyword: "" });
+    navigationReady = true;
+    navigateMusic(pendingNavigation || { view: "search" });
+    pendingNavigation = null;
     refreshProfile();
-    renderTop();
     if (searchInput) searchInput.focus();
   }
 

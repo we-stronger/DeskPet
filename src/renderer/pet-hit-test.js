@@ -1,6 +1,6 @@
 ﻿(function attachPetHitTest(root) {
   // Alpha threshold below which a pixel is considered "empty" (click-through).
-  // 16/255 鈮?6% 鈥?generous enough that anti-aliased edges count as solid so
+  // 16/255 is about 6%, so anti-aliased edges count as solid and
   // the user can click the silhouette even where the rim fades out, but
   // tight enough that the surrounding transparent area stays click-through.
   const DEFAULT_ALPHA_THRESHOLD = 16;

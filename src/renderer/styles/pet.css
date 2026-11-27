@@ -36,6 +36,74 @@ body {
   transition: none;
 }
 
+#pet.is-facing-left { scale: -1 1; }
+#pet[data-skin^="lpc-"] { image-rendering: pixelated; }
+#pet[data-action="idle"] { animation: pet-breathe 4.8s ease-in-out infinite; }
+#pet[data-action="drag"] { animation: pet-pickup 170ms ease-out; }
+#pet[data-action="land"] { animation: pet-land 160ms ease-out; }
+#pet[data-action="music"] { animation: pet-listen 800ms ease-in-out infinite; }
+#pet[data-action="music-out"] { animation: pet-listen-out 160ms ease-in; }
+#pet[data-action="sleep"] { animation: pet-sleep-in 320ms ease-out; }
+#pet[data-action="wake"] { animation: pet-wake 250ms ease-out; }
+#pet[data-skin^="lpc-"][data-action="tap"] { animation: pixel-perk 370ms ease-out; }
+#pet[data-skin^="lpc-"][data-action="petting"] { animation: pixel-perk 450ms ease-out; }
+#pet[data-skin^="lpc-"][data-action="feeding"] { animation: pixel-nibble 210ms ease-in-out 3; }
+#pet[data-skin^="lpc-"][data-action="happy"] { animation: pixel-pounce 475ms ease-in-out 2; }
+#pet[data-skin^="lpc-"][data-action="music"] { animation: pixel-groove 800ms ease-in-out infinite; }
+#pet[data-skin^="lpc-"][data-action="sleep"] { animation: pet-breathe 2.8s ease-in-out infinite; }
+
+@keyframes pixel-perk {
+  0%, 100% { translate: 0 0; rotate: 0deg; }
+  38% { translate: 0 -5px; rotate: -2deg; }
+  72% { translate: 0 -1px; rotate: 1deg; }
+}
+@keyframes pixel-nibble {
+  50% { translate: 0 3px; rotate: 1deg; }
+}
+@keyframes pixel-pounce {
+  15% { translate: 0 2px; }
+  50% { translate: 0 -7px; rotate: 2deg; }
+  85% { translate: 0 1px; rotate: -1deg; }
+}
+@keyframes pixel-groove {
+  25% { translate: 0 -4px; rotate: -2deg; }
+  75% { translate: 0 -3px; rotate: 2deg; }
+}
+
+@keyframes pet-breathe {
+  0%, 100% { translate: 0 0; }
+  50% { translate: 0 -1.5px; }
+}
+@keyframes pet-pickup {
+  0%, 100% { translate: 0 0; }
+  45% { translate: 0 -3px; }
+}
+@keyframes pet-land {
+  0%, 100% { translate: 0 0; }
+  35% { translate: 0 3px; }
+}
+@keyframes pet-listen {
+  0%, 100% { translate: 0 0; }
+  50% { translate: 1px -2px; }
+}
+@keyframes pet-listen-out {
+  from { translate: 0 0; }
+  to { translate: 0 3px; }
+}
+@keyframes pet-sleep-in {
+  from { translate: 0 -5px; }
+  to { translate: 0 0; }
+}
+@keyframes pet-wake {
+  from { translate: 0 5px; }
+  to { translate: 0 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #pet[data-action],
+  #pet[data-skin^="lpc-"][data-action] { animation: none; }
+}
+
 .mood-bubble {
   pointer-events: none;
   font-size: 12px;

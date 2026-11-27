@@ -41,7 +41,10 @@
     command(name, payload = {}) {
       if (!this.controller) return { success: false, code: "not-ready" };
       switch (name) {
-        case "start": return this.controller.startFocus({ taskName: payload.taskName });
+        case "start": return this.controller.startFocus({
+          taskId: payload.taskId,
+          taskName: payload.taskName,
+        });
         case "start-break": return this.controller.startSuggestedBreak?.() || this.controller.startBreak(payload);
         case "pause": return this.controller.pause();
         case "resume": return this.controller.resume();

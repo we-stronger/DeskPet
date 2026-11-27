@@ -191,6 +191,8 @@ function createChatMemoryController({
   if (typeof chat !== "function") {
     throw new Error("chat-function-required");
   }
+  let historyGeneration = 0;
+  let stateRevision = 0;
 
   function currentSystemPrompt() {
     return typeof systemPrompt === "function" ? String(systemPrompt() || "") : String(systemPrompt || "");
@@ -201,7 +203,9 @@ function createChatMemoryController({
   }
 
   function writeState(state) {
-    return normalizeChatMemoryState(saveState(statePath, state));
+    const saved = normalizeChatMemoryState(saveState(statePath, state));
+    stateRevision += 1;
+    return saved;
   }
 
   function getState() {
@@ -303,6 +307,7 @@ function createChatMemoryController({
   }
 
   async function sendRememberedMessage(text) {
+    const generation = historyGeneration;
     const state = readState();
     const activeSystemPrompt = currentSystemPrompt();
     const messages = buildRememberedMessages({
@@ -313,25 +318,28 @@ function createChatMemoryController({
     });
 
     const reply = await chat(messages);
+    if (generation !== historyGeneration) return { success: false, error: "conversation-cleared" };
     if (!(reply && reply.success && typeof reply.content === "string")) {
       return { ...(reply || { success: false, error: "chat-failed" }), state };
     }
 
-    let nextState = normalizeChatMemoryState({
-      ...state,
-      recentMessages: [
-        ...state.recentMessages,
-        { role: "user", content: text, createdAt: now() },
-        { role: "assistant", content: reply.content, createdAt: now() },
-      ],
+    const revision = stateRevision;
+    const pair = [
+      { role: "user", content: text, createdAt: now() },
+      { role: "assistant", content: reply.content, createdAt: now() },
+    ];
+    const append = current => normalizeChatMemoryState({
+      ...current, recentMessages: [...current.recentMessages, ...pair],
     });
-    const compressed = await compressStateIfNeeded(nextState);
-    const savedState = writeState(compressed.state);
+    const compressed = await compressStateIfNeeded(append(readState()));
+    if (generation !== historyGeneration) return { success: false, error: "conversation-cleared" };
+    const compressionStillCurrent = revision === stateRevision;
+    const savedState = writeState(compressionStillCurrent ? compressed.state : append(readState()));
     return {
       success: true,
       mode: "remembered",
       content: reply.content,
-      memoryUpdated: compressed.memoryUpdated,
+      memoryUpdated: compressionStillCurrent && compressed.memoryUpdated,
       state: savedState,
     };
   }
@@ -368,11 +376,15 @@ function createChatMemoryController({
   }
 
   function clearRecentMemory() {
-    return writeState(clearRecentChatMemory(readState()));
+    const saved = writeState(clearRecentChatMemory(readState()));
+    historyGeneration += 1;
+    return saved;
   }
 
   function clearAllMemory() {
-    return writeState(clearAllChatMemory());
+    const saved = writeState(clearAllChatMemory());
+    historyGeneration += 1;
+    return saved;
   }
 
   function clearSummary() {

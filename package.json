@@ -1,8 +1,8 @@
 {
   "name": "desk-play-pet",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "private": true,
-  "description": "Transparent desktop pet MVP with music panel, focus timer, and AI chat.",
+  "description": "Desktop pet with music, focus timer, and optional AI chat.",
   "main": "src/main.js",
   "author": {
     "name": "DeskPet"
@@ -14,15 +14,19 @@
   },
   "scripts": {
     "start": "node scripts/start-electron.js",
-    "smoke": "node scripts/start-electron.js --smoke-test",
     "test": "node --test test/*.test.js",
-    "e2e:music": "electron scripts/e2e-music-panel.js",
+    "smoke": "node scripts/start-electron.js --smoke-test",
+    "smoke:focus-center": "node scripts/start-electron.js --smoke-focus-center",
+    "smoke:focus-immersive": "node scripts/start-electron.js --smoke-focus-immersive",
+    "smoke:immersive": "node scripts/start-electron.js --smoke-immersive",
+    "e2e:ux": "node scripts/start-electron.js --e2e-ux",
+    "e2e:data-restore": "electron scripts/e2e-data-restore.js",
     "e2e:music-listen": "electron scripts/e2e-music-listen.js",
     "audit:release": "node scripts/release-audit.js",
-    "pack": "npm run audit:release && electron-builder --win --dir",
+    "pack": "npm run audit:release && electron-builder --win --dir --publish never",
     "package:portable": "node scripts/create-portable-zip.js",
-    "dist": "npm run audit:release && electron-builder",
-    "dist:win": "npm run audit:release && electron-builder --win nsis && electron-builder --win --dir && npm run package:portable"
+    "dist": "npm run dist:win",
+    "dist:win": "npm run audit:release && electron-builder --win nsis --publish never && npm run package:portable"
   },
   "devDependencies": {
     "electron": "^37.4.0",
@@ -31,7 +35,7 @@
   "build": {
     "appId": "com.deskpet.app",
     "productName": "DeskPet",
-    "copyright": "Copyright © 2026 DeskPet",
+    "copyright": "Copyright 2026 DeskPet",
     "directories": {
       "output": "release",
       "buildResources": "build"
@@ -51,14 +55,7 @@
       }
     ],
     "win": {
-      "target": [
-        {
-          "target": "nsis",
-          "arch": [
-            "x64"
-          ]
-        }
-      ],
+      "target": [{ "target": "nsis", "arch": ["x64"] }],
       "icon": "build/icon.png"
     },
     "nsis": {

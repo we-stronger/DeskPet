@@ -1,0 +1,99 @@
+body { --companion-width: 332px; }
+[hidden] { display: none !important; }
+body.has-companion #music-immersive-root,
+body.has-companion #focus-immersive-root { width: calc(100% - var(--companion-width)); }
+#music-immersive-root, #focus-immersive-root { container-type: inline-size; }
+.immersive-companion { position: fixed; top: 14px; right: 14px; bottom: 14px; width: calc(var(--companion-width) - 28px); display: flex; flex-direction: column; justify-content: flex-end; gap: 12px; color: #eff5f0; }
+.immersive-companion__avatar { flex: 1 1 150px; min-height: 90px; max-height: 240px; text-align: center; overflow: hidden; }
+.immersive-companion .immersive-companion__pet { position: static; display: inline-block; width: 100%; height: 100%; max-height: 100%; object-fit: contain; object-position: center bottom; filter: drop-shadow(0 8px 12px #0005); }
+.immersive-companion__pet.is-facing-left { transform: scaleX(-1); }
+.immersive-companion .immersive-companion__pet:is([data-action="music"], [data-action="music-out"]) {
+  max-height: none;
+  height: 116.4%;
+  translate: 0 -8.4%;
+}
+.companion-chat { display: flex; flex-direction: column; flex: 1 1 380px; min-height: 260px; max-height: 510px; min-width: 0; border: 1px solid #49544d; border-radius: 8px; background: #202622; overflow: hidden; font-size: 13px; }
+.companion-chat header { display: flex; align-items: center; justify-content: space-between; padding: 10px 12px; border-bottom: 1px solid #ffffff15; }
+.companion-chat header strong { font-size: 14px; }
+.companion-chat header button { width: 28px; height: 28px; padding: 0; border: 0; background: transparent; color: #c7d2cb; font-size: 22px; cursor: pointer; }
+.companion-chat__mode { display: flex; gap: 12px; align-items: center; justify-content: space-between; padding: 8px 12px; color: #bdc8c0; font-size: 12px; }
+.companion-chat select { min-height: 28px; border: 1px solid #59665e; border-radius: 4px; background: #29362e; color: #f0f5f1; font: inherit; }
+.companion-chat__log { flex: 1; min-height: 60px; margin: 0; padding: 10px 12px; display: flex; flex-direction: column; gap: 12px; list-style: none; overflow-y: auto; overscroll-behavior: contain; }
+.companion-chat__message { align-self: flex-start; max-width: 92%; padding: 8px 10px; border-radius: 6px; background: #353d38; color: #f2f5f3; overflow-wrap: anywhere; white-space: pre-wrap; line-height: 1.6; }
+.companion-chat__message.is-user { align-self: flex-end; background: #a7d9b7; color: #142b1c; }
+.companion-chat__status { margin: 0; padding: 4px 12px; min-height: 22px; color: #afc4b6; font-size: 12px; overflow-wrap: anywhere; }
+.companion-chat__status[data-tone="error"] { color: #ffb2bd; }
+.companion-chat form { display: grid; grid-template-columns: minmax(0, 1fr) 40px; align-items: end; gap: 8px; padding: 10px; border-top: 1px solid #ffffff15; }
+.companion-chat textarea { width: 100%; min-width: 0; max-height: 120px; padding: 8px; border: 1px solid #5e7063; border-radius: 5px; resize: vertical; background: #171d19; color: #f4f7f4; font: inherit; line-height: 1.5; }
+.companion-chat form button { width: 40px; height: 40px; padding: 0; border: 0; border-radius: 5px; background: #a7d9b7; color: #142b1c; font-size: 20px; cursor: pointer; }
+.companion-chat button:disabled { opacity: .5; cursor: wait; }
+.companion-chat :focus-visible, .companion-tool:focus-visible { outline: 2px solid #c6e9d3; outline-offset: 2px; }
+.companion-tool { flex: 0 0 38px; width: 38px; height: 38px; padding: 0 !important; border: 1px solid #ffffff30; border-radius: 6px; background: #222c25; color: #f1f6f3; font-size: 20px; cursor: pointer; }
+.companion-tool[aria-pressed="true"] { border-color: #b2d5c0; color: #b2e5c6; }
+.focus-immersive__header, .immersive-player__header { -webkit-app-region: drag; }
+.focus-immersive__header button, .immersive-player__header button { -webkit-app-region: no-drag; }
+body.has-companion .focus-immersive__main { grid-template-columns: minmax(0, 1fr); }
+.focus-immersive__pet-zone { display: none; }
+body.has-companion .focus-immersive__header { grid-template-columns: minmax(0, 1fr) auto; padding: 12px 18px; }
+body.has-companion .focus-immersive__today { display: none; }
+body.has-companion .focus-immersive__header nav { gap: 5px; }
+body.has-companion .focus-immersive__header nav button { width: 38px; min-height: 38px; padding: 0; justify-content: center; }
+body.has-companion .focus-immersive__header nav button span:last-child { display: none; }
+
+@container (max-width: 1100px) {
+  .immersive-player__content { grid-template-columns: minmax(0, .65fr) minmax(0, 1fr); gap: 24px; width: calc(100% - 48px); }
+  .has-focus-mode .immersive-player__artwork-wrap, .has-open-queue .immersive-player__artwork-wrap { display: none; }
+  .has-focus-mode .immersive-player__content, .has-open-queue .immersive-player__content { grid-template-columns: minmax(0, 1fr); }
+  .immersive-player__meta h1 { font-size: 32px; }
+  .immersive-player__lyric-current { font-size: 24px; }
+}
+@container (max-width: 740px) {
+  .immersive-player__artwork-wrap { display: none; }
+  .immersive-player__content { grid-template-columns: minmax(0, 1fr); margin: 0 20px; width: calc(100% - 40px); padding-bottom: 20px; }
+  .immersive-player__details { height: auto; }
+  .immersive-player__lyrics { min-height: 120px; margin: 20px 0; }
+  .immersive-player__controls { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px; }
+  .immersive-control { width: 38px; height: 38px; }
+  .immersive-control--playPause { width: 44px; height: 44px; margin: -3px; }
+  .immersive-player__header { padding: 0 16px; }
+  .has-open-queue .immersive-player__content { visibility: hidden; }
+  .has-focus-mode .immersive-player__header, .has-open-queue .immersive-player__header { width: 100%; padding: 0 16px; }
+  .has-focus-mode .immersive-player__content { position: absolute; top: 270px; height: calc(100% - 282px); margin: 0 20px; width: calc(100% - 40px); visibility: visible; padding: 0; }
+  .has-focus-mode .immersive-player__details { display: flex; flex-direction: column; max-height: 100%; overflow-y: auto; }
+  .has-focus-mode .immersive-player__meta p { margin-bottom: 6px; }
+  .has-focus-mode .immersive-player__meta h1 { font-size: 24px; }
+  .has-focus-mode .immersive-player__meta h2 { margin: 6px 0 0; font-size: 14px; }
+  .has-focus-mode .immersive-player__lyrics { min-height: 40px; margin: 10px 0; }
+  .has-focus-mode .immersive-player__lyric-current { font-size: 18px; }
+  .has-focus-mode .immersive-player__lyric-translation { font-size: 14px; }
+  .has-focus-mode .immersive-player__lyric-next { display: none; }
+  .has-focus-mode .immersive-player__transport { width: 100%; margin-top: auto; }
+  .has-focus-mode .immersive-player__controls { margin-top: 12px; }
+  .immersive-focus { top: 76px; height: 180px; padding: 12px 20px; display: block; box-shadow: none; border-bottom: 1px solid #ffffff20; }
+  .immersive-focus header { top: 6px; right: 6px; left: auto; }
+  .immersive-focus header span { display: none; }
+  .immersive-focus > p { font-size: 13px; }
+  .immersive-focus time { display: block; margin: 8px 0; font-size: 46px; }
+  .immersive-focus h2 { max-width: calc(100% - 106px); margin: 0; font-size: 17px; line-height: 1.4; }
+  .immersive-focus__goal { display: none; }
+  .immersive-focus__next-step { display: none; }
+  .immersive-focus__controls { position: absolute; right: 16px; top: 55px; display: grid; gap: 6px; margin: 0; }
+  .immersive-focus__controls button { min-height: 34px; padding: 0 10px; font-size: 13px; }
+  .immersive-focus, .immersive-queue { width: 100%; }
+  .focus-immersive__main { padding: 24px; }
+  .focus-immersive__timer time { font-size: 64px; }
+  .focus-immersive__timer h1 { font-size: 22px; }
+  .focus-immersive__identity strong { display: none; }
+}
+@media (max-width: 880px) {
+  body { --companion-width: 290px; }
+  .immersive-companion__avatar { max-height: 140px; }
+}
+@media (max-height: 640px) {
+  .immersive-companion__avatar { max-height: 105px; }
+  .companion-chat { min-height: 230px; }
+  .focus-immersive__main { padding-top: 14px; padding-bottom: 14px; }
+  .focus-immersive__timer time { font-size: 64px; }
+  .focus-immersive__timer h1 { margin: 14px auto; }
+  .focus-immersive__controls { margin-top: 16px; }
+}

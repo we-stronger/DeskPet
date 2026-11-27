@@ -57,6 +57,11 @@
 
       return { type: wasDragging ? "drag-end" : "click" };
     }
+
+    cancel() {
+      const result = this.pointerUp();
+      return result.type === "idle" ? result : { type: "cancel" };
+    }
   }
 
   if (typeof module !== "undefined" && module.exports) {

@@ -13,9 +13,10 @@ release/
 .env.local
 AGENTS.md
 CLAUDE.md
-# Reference repo (Binaryify/NetEaseCloudMusicApi fork) — see docs/ for
-# which files are consulted. Not part of the DeskPet project.
-api-enhanced-main/
+# Local source art, drafts, and upstream references; not runtime assets.
+/references/
+/api-enhanced-main/
+/.superpowers/
 # Claude Code notification signal files sometimes leak into the
 # working tree as 0-byte placeholders. Exclude any future occurrences
 # across the whole repo.

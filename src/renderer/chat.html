@@ -12,15 +12,34 @@
     <main class="chat-window__main" aria-label="和我聊聊">
       <header class="chat-window__header">
         <div class="chat-window__title">
-          <span class="chat-window__icon" aria-hidden="true">💬</span>
           <h1>和我聊聊</h1>
+          <span id="chat-mode-badge" class="chat-window__mode-badge">记忆对话</span>
         </div>
-        <p class="chat-window__hint">默认会记住你们的对话。Enter 发送，Shift + Enter 换行。</p>
-        <div class="chat-window__mode-switch" role="tablist" aria-label="对话模式">
-          <button id="chat-mode-remembered" class="chat-window__mode-btn is-active" type="button">记忆对话</button>
-          <button id="chat-mode-temporary" class="chat-window__mode-btn" type="button">临时对话</button>
+        <button id="chat-settings-open" class="chat-window__icon-button" type="button" aria-haspopup="dialog"
+          aria-controls="chat-settings" aria-label="对话设置" title="对话设置"><span aria-hidden="true">&#9881;</span></button>
+      </header>
+      <div id="chat-ai-setup" class="chat-window__ai-setup" hidden>
+        <span>尚未配置 AI</span>
+        <button id="chat-ai-configure" type="button">配置 AI</button>
+      </div>
+      <dialog id="chat-settings" class="chat-settings" aria-labelledby="chat-settings-title">
+        <div class="chat-settings__header">
+          <h2 id="chat-settings-title">对话设置</h2>
+          <form method="dialog">
+            <button class="chat-window__icon-button" type="submit" aria-label="关闭设置" title="关闭设置" autofocus>&times;</button>
+          </form>
+        </div>
+        <div class="chat-window__mode-switch" role="group" aria-label="对话模式">
+          <button id="chat-mode-remembered" class="chat-window__mode-btn is-active" type="button" aria-pressed="true">记忆对话</button>
+          <button id="chat-mode-temporary" class="chat-window__mode-btn" type="button" aria-pressed="false">临时对话</button>
         </div>
         <p id="chat-mode-status" class="chat-window__mode-status" aria-live="polite">会保存并持续记住</p>
+        <label class="chat-window__toggle">
+          <input id="chat-bubble-toggle" type="checkbox" />
+          <span class="chat-window__toggle-slider" aria-hidden="true"></span>
+          <span class="chat-window__toggle-label">在桌宠气泡中显示回复</span>
+        </label>
+        <h3>记忆管理</h3>
         <div class="chat-window__memory-actions">
           <button id="chat-memory-toggle" class="chat-window__memory-btn" type="button" aria-expanded="false" aria-controls="chat-memory-panel">管理记忆</button>
           <button id="chat-clear-temporary" class="chat-window__memory-btn" type="button">清空临时会话</button>
@@ -56,12 +75,8 @@
           </form>
           <button id="chat-clear-summary" class="chat-window__memory-btn" type="button">清空对话摘要</button>
         </section>
-        <label class="chat-window__toggle">
-          <input id="chat-bubble-toggle" type="checkbox" />
-          <span class="chat-window__toggle-slider" aria-hidden="true"></span>
-          <span class="chat-window__toggle-label">把回复也显示在桌宠头顶的小气泡里</span>
-        </label>
-      </header>
+        <p id="chat-settings-status" class="chat-window__status" role="status"></p>
+      </dialog>
       <ol id="chat-log" class="chat-log" aria-live="polite" aria-label="对话历史">
         <li class="chat-log__empty">说点什么吧～ 我会陪你聊聊。</li>
       </ol>

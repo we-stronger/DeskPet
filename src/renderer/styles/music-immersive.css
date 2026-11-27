@@ -1,0 +1,526 @@
+:root {
+  color-scheme: dark;
+  font-family: "Segoe UI", "Microsoft YaHei UI", sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#music-immersive-root {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+}
+
+button,
+input {
+  font: inherit;
+}
+
+button {
+  color: inherit;
+}
+
+.immersive-player {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #101316;
+  color: #f7f8fb;
+}
+
+.immersive-player__background {
+  position: absolute;
+  inset: -8%;
+  width: 116%;
+  height: 116%;
+  object-fit: cover;
+  filter: blur(56px) saturate(0.72) brightness(0.42);
+  transform: scale(1.03);
+}
+
+.immersive-player__background--empty {
+  background: #1c2424;
+}
+
+.immersive-player__shade {
+  position: absolute;
+  inset: 0;
+  background: rgba(8, 11, 13, 0.5);
+}
+
+.immersive-player__header {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 72px;
+  padding: 0 40px;
+}
+
+.immersive-player__brand {
+  color: rgba(255, 255, 255, 0.74);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0;
+}
+
+.immersive-player__exit,
+.immersive-queue header button {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 50%;
+  background: rgba(15, 18, 20, 0.42);
+  color: #fff;
+  font-size: 24px;
+  cursor: pointer;
+  place-items: center;
+}
+
+.immersive-player__content {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: minmax(0, 0.85fr) minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(48px, 8vw, 132px);
+  width: min(1380px, calc(100% - 96px));
+  height: calc(100% - 118px);
+  margin: 0 auto;
+  padding-bottom: 52px;
+  transition: width 180ms ease;
+}
+
+.has-open-queue .immersive-player__content {
+  width: min(1040px, calc(100% - 440px));
+  margin-left: 48px;
+}
+
+.immersive-player__artwork-wrap {
+  width: 100%;
+  max-width: 620px;
+  aspect-ratio: 1;
+}
+
+.immersive-player__artwork {
+  width: 100%;
+  height: 100%;
+  border-radius: 8px;
+  object-fit: cover;
+  box-shadow: 0 30px 70px rgba(0, 0, 0, 0.44);
+}
+
+.immersive-player__artwork--empty {
+  display: grid;
+  background: #30413d;
+  color: rgba(255, 255, 255, 0.68);
+  font-size: 120px;
+  place-items: center;
+}
+
+.immersive-player__details {
+  display: grid;
+  align-content: center;
+  min-width: 0;
+  height: min(620px, 76vh);
+}
+
+.immersive-player__meta p {
+  margin: 0 0 14px;
+  color: #a6e2c7;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.immersive-player__meta h1 {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-size: 48px;
+  line-height: 1.08;
+  letter-spacing: 0;
+}
+
+.immersive-player__meta h2 {
+  margin: 16px 0 0;
+  color: rgba(255, 255, 255, 0.64);
+  font-size: 20px;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+
+.immersive-player__lyrics {
+  display: grid;
+  align-content: center;
+  min-height: 180px;
+  margin: 30px 0 24px;
+}
+
+.immersive-player__lyrics p {
+  max-width: 760px;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.immersive-player__lyric-current {
+  color: #fff;
+  font-size: 30px;
+  font-weight: 720;
+  line-height: 1.35;
+}
+
+.immersive-player__lyric-translation {
+  margin-top: 8px !important;
+  color: #f4b3c9;
+  font-size: 18px;
+  line-height: 1.45;
+}
+
+.immersive-player__lyric-next {
+  margin-top: 22px !important;
+  color: rgba(255, 255, 255, 0.42);
+  font-size: 17px;
+  line-height: 1.45;
+}
+
+.immersive-player__transport {
+  align-self: end;
+}
+
+.immersive-player__timeline {
+  display: grid;
+  grid-template-columns: 48px minmax(120px, 1fr) 48px;
+  align-items: center;
+  gap: 12px;
+  color: rgba(255, 255, 255, 0.62);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.immersive-player__timeline input {
+  width: 100%;
+  accent-color: #a6e2c7;
+  cursor: pointer;
+}
+
+.immersive-player__controls {
+  display: grid;
+  grid-template-columns: repeat(7, 52px);
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 20px;
+}
+
+.immersive-control {
+  display: grid;
+  width: 52px;
+  height: 52px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 50%;
+  background: rgba(17, 20, 22, 0.44);
+  color: rgba(255, 255, 255, 0.9);
+  font-size: 19px;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, transform 140ms ease;
+  place-items: center;
+}
+
+.immersive-control:hover {
+  border-color: rgba(166, 226, 199, 0.68);
+  background: rgba(46, 64, 58, 0.78);
+  transform: translateY(-2px);
+}
+
+.immersive-control:active {
+  transform: translateY(0);
+}
+
+.immersive-control:disabled {
+  cursor: default;
+  opacity: 0.35;
+  transform: none;
+}
+
+.immersive-control--playPause {
+  width: 64px;
+  height: 64px;
+  margin: -6px;
+  background: #f6f7f8;
+  color: #171a1d;
+  font-size: 22px;
+}
+
+.immersive-control--toggleLike[aria-pressed="true"] {
+  border-color: rgba(244, 179, 201, 0.72);
+  color: #f4b3c9;
+}
+
+.immersive-queue {
+  position: absolute;
+  z-index: 4;
+  top: 0;
+  right: 0;
+  width: min(390px, 100%);
+  height: 100%;
+  padding: 24px 24px 30px;
+  overflow: hidden;
+  background: rgba(13, 16, 18, 0.94);
+  box-shadow: -24px 0 60px rgba(0, 0, 0, 0.24);
+  transform: translateX(100%);
+  transition: transform 180ms ease;
+}
+
+.immersive-queue.is-open {
+  transform: translateX(0);
+}
+
+.has-focus-mode.has-open-queue .immersive-focus {
+  top: 0;
+  left: 0;
+  right: 0;
+  width: 100%;
+  height: 64px;
+  display: grid;
+  padding: 8px 16px;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+}
+
+.has-focus-mode.has-open-queue .immersive-focus > :is(header, p, small, .immersive-focus__goal),
+.has-focus-mode.has-open-queue .immersive-focus__controls button:not(:first-child) {
+  display: none;
+}
+
+.has-focus-mode.has-open-queue .immersive-focus time,
+.has-focus-mode.has-open-queue .immersive-focus h2,
+.has-focus-mode.has-open-queue .immersive-focus__controls { margin: 0; }
+.has-focus-mode.has-open-queue .immersive-focus time { font-size: 24px; }
+.has-focus-mode.has-open-queue .immersive-focus h2 { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.has-focus-mode.has-open-queue .immersive-focus__controls { position: static; }
+.has-focus-mode.has-open-queue .immersive-focus__controls button { min-height: 36px; padding-inline: 10px; }
+.has-focus-mode.has-open-queue .immersive-queue { top: 64px; height: calc(100% - 64px); }
+.has-focus-mode.has-open-queue > .immersive-player__header { visibility: hidden; }
+
+.immersive-queue header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 48px;
+}
+
+.immersive-queue header div {
+  display: grid;
+  gap: 4px;
+}
+
+.immersive-queue header span {
+  font-size: 21px;
+  font-weight: 760;
+}
+
+.immersive-queue header strong {
+  color: rgba(255, 255, 255, 0.5);
+  font-size: 12px;
+}
+
+.immersive-queue__list {
+  height: calc(100% - 62px);
+  margin: 14px 0 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.immersive-queue__item {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  min-height: 62px;
+  padding: 8px 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.immersive-queue__item.is-current {
+  color: #a6e2c7;
+}
+
+.immersive-queue__item.is-unavailable {
+  opacity: 0.5;
+}
+
+.immersive-queue__index,
+.immersive-queue__state,
+.immersive-queue__meta small {
+  color: rgba(255, 255, 255, 0.46);
+  font-size: 11px;
+}
+
+.immersive-queue__meta {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+}
+
+.immersive-queue__meta strong,
+.immersive-queue__meta small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.immersive-queue__empty {
+  margin-top: 64px;
+  color: rgba(255, 255, 255, 0.5);
+  text-align: center;
+}
+
+.immersive-player__header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.immersive-player__header-actions > button:not(.immersive-player__exit) {
+  min-height: 38px;
+  padding: 0 14px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 5px;
+  background: rgba(16, 20, 22, 0.42);
+  color: rgba(255, 255, 255, 0.86);
+}
+
+.immersive-player__header-actions > button[aria-pressed="true"] {
+  border-color: rgba(166, 226, 199, 0.66);
+  color: #a6e2c7;
+}
+
+.immersive-focus {
+  position: absolute;
+  z-index: 5;
+  top: 0;
+  right: 0;
+  display: grid;
+  width: min(360px, 100%);
+  height: 100%;
+  align-content: center;
+  padding: 32px;
+  background: rgba(13, 20, 18, 0.95);
+  box-shadow: -24px 0 60px rgba(0, 0, 0, 0.28);
+  transform: translateX(102%);
+  transition: transform 180ms ease;
+}
+
+.immersive-focus.is-open { transform: translateX(0); }
+.immersive-focus header { position: absolute; top: 24px; right: 24px; left: 24px; display: flex; align-items: center; justify-content: space-between; }
+.immersive-focus header span { color: #a6e2c7; font-size: 13px; font-weight: 760; }
+.immersive-focus header button { width: 40px; height: 40px; border: 0; background: transparent; color: #fff; font-size: 24px; }
+.immersive-focus > p { margin: 0; color: #a6e2c7; font-size: 15px; }
+.immersive-focus time { margin: 8px 0 18px; font-size: 80px; font-weight: 760; line-height: 1; font-variant-numeric: tabular-nums; }
+.immersive-focus h2 { margin: 0 0 30px; overflow-wrap: anywhere; font-size: 26px; line-height: 1.25; }
+.immersive-focus__goal { display: grid; gap: 5px; padding-top: 18px; border-top: 1px solid rgba(255,255,255,.12); color: rgba(255,255,255,.58); }
+.immersive-focus__goal strong { color: #fff; }
+.immersive-focus__controls { display: flex; gap: 8px; margin-top: 24px; }
+.immersive-focus__controls button { min-height: 44px; padding: 0 18px; border: 1px solid rgba(255,255,255,.16); border-radius: 5px; background: rgba(255,255,255,.08); color: #fff; }
+.immersive-focus__controls button:first-child { background: #eef8f2; color: #173328; font-weight: 760; }
+.immersive-focus__controls span { margin-right: 8px; }
+
+.has-focus-mode .immersive-player__content,
+.has-open-queue .immersive-player__content { width: calc(100% - 440px); margin-left: 32px; margin-right: 408px; gap: 32px; }
+.has-focus-mode .immersive-player__header,
+.has-open-queue .immersive-player__header { width: calc(100% - 390px); padding: 0 32px; }
+.immersive-player [hidden] { display: none !important; }
+.immersive-focus__next-step { margin-top: 12px; line-height: 1.6; color: #c9d3cc; }
+.immersive-queue__body { height: calc(100% - 60px); overflow-y: auto; }
+.immersive-queue .music-playback-list { padding: 0; list-style: none; }
+.immersive-queue .music-playback-row { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; align-items: center; gap: 8px; border-bottom: 1px solid #ffffff16; padding: 12px 0; }
+.immersive-queue .music-playback-play { width: 30px; height: 32px; padding: 0; border: 0; background: transparent; color: inherit; cursor: pointer; }
+.immersive-queue .music-playback-row__main { min-width: 0; display: grid; gap: 4px; }
+.immersive-queue .music-playback-row__main strong { font-size: 14px; overflow-wrap: anywhere; }
+.immersive-queue .music-playback-row__main > span { color: #a5b0ac; font-size: 12px; overflow-wrap: anywhere; }
+.immersive-queue .music-playback-marker { display: inline-block; margin-left: 6px; color: #a6e2c7; font-size: 11px; }
+.immersive-queue .music-playback-toolbar button { border: 1px solid #5c7063; border-radius: 5px; padding: 6px 8px; background: #263a2e; color: #ecf7f1; }
+.immersive-queue .music-playback-row.is-current { color: #a6e2c7; }
+.immersive-queue button, .immersive-queue summary { cursor: pointer; }
+.immersive-queue .music-queue-menu > div { background: #242d29; border-color: #526057; }
+.immersive-queue .music-queue-menu button { color: #eff5f1; }
+.immersive-queue .music-queue-menu button:hover { background: #3b4c43; }
+.immersive-feedback { position: fixed; z-index: 10; bottom: 20px; left: 50%; transform: translateX(-50%); max-width: min(560px, calc(100% - 32px)); padding: 10px 16px; border: 1px solid #66796d; border-radius: 6px; background: #19271f; color: #def5e6; font-size: 14px; }
+.immersive-feedback:empty { display: none; }
+.immersive-feedback[data-state="error"] { border-color: #cd8e9a; background: #42252b; color: #ffe6ed; }
+
+@media (max-width: 1200px) {
+  .has-focus-mode .immersive-player__artwork-wrap,
+  .has-open-queue .immersive-player__artwork-wrap { display: none; }
+  .has-focus-mode .immersive-player__content,
+  .has-open-queue .immersive-player__content { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 860px) {
+  .immersive-player__content,
+  .has-open-queue .immersive-player__content {
+    grid-template-columns: 1fr;
+    gap: 20px;
+    width: calc(100% - 48px);
+    height: calc(100% - 88px);
+    margin: 0 auto;
+    padding-bottom: 24px;
+  }
+
+  .immersive-player__artwork-wrap {
+    width: min(34vh, 280px);
+    margin: 0 auto;
+  }
+
+  .immersive-player__details {
+    height: auto;
+  }
+
+  .immersive-player__lyrics {
+    min-height: 112px;
+    margin: 18px 0;
+  }
+
+  .immersive-player__controls {
+    grid-template-columns: repeat(7, minmax(38px, 48px));
+    gap: 5px;
+  }
+
+  .immersive-control {
+    width: 44px;
+    height: 44px;
+  }
+
+  .immersive-control--playPause {
+    width: 52px;
+    height: 52px;
+    margin: -4px;
+  }
+
+  .has-focus-mode .immersive-player__content,
+  .has-open-queue .immersive-player__content { width: calc(100% - 408px); margin-left: 24px; margin-right: 384px; grid-template-columns: minmax(0, 1fr); }
+  .immersive-player__meta h1 { font-size: 32px; }
+  .immersive-player__lyric-current { font-size: 24px; }
+}
+
+@media (max-width: 740px) {
+  .has-focus-mode .immersive-player__content,
+  .has-open-queue .immersive-player__content { visibility: hidden; }
+  .immersive-focus, .immersive-queue { width: 100%; }
+  .immersive-player__controls { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .immersive-focus { transition: none; }
+}

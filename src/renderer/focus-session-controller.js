@@ -79,6 +79,7 @@
       this._onPersist = typeof onPersist === "function" ? onPersist : null;
       this.revision = 0;
       this.sessionId = null;
+      this.taskId = "";
       this.taskName = "";
       this.phase = FocusSessionPhase.Idle;
       this.status = FocusSessionStatus.Idle;
@@ -98,6 +99,7 @@
         version: SESSION_VERSION,
         revision: this.revision,
         sessionId: this.sessionId,
+        taskId: this.taskId,
         taskName: this.taskName,
         phase: this.phase,
         status: this.status,
@@ -139,7 +141,7 @@
       return () => this._eventListeners.delete(listener);
     }
 
-    startFocus({ taskName, durationMs } = {}) {
+    startFocus({ taskId, taskName, durationMs } = {}) {
       const canContinueCycle = this.phase === FocusSessionPhase.WaitingForFocus;
       if (this.status === FocusSessionStatus.Running || this.status === FocusSessionStatus.Paused) {
         return this._failure("phase-active", "请先结束当前专注或休息。");
@@ -154,6 +156,7 @@
         this.startedAt = currentTime;
         this.completedFocusRounds = 0;
       }
+      this.taskId = text(taskId, 120) || this.taskId;
       this.taskName = text(taskName) || this.taskName;
       this.phase = FocusSessionPhase.Focus;
       this.status = FocusSessionStatus.Running;
@@ -335,6 +338,7 @@
         id: this.createId("focus-record"),
         transitionKey,
         sessionId: this.sessionId,
+        taskId: this.taskId,
         task: this.taskName,
         taskName: this.taskName,
         phase: this.phase,
@@ -370,6 +374,7 @@
       });
       this.revision = Math.max(0, Math.round(Number(session.revision) || 0));
       this.sessionId = session.sessionId;
+      this.taskId = text(session.taskId, 120);
       this.taskName = text(session.taskName);
       this.phase = session.phase;
       this.status = session.status;
@@ -464,6 +469,7 @@
     _resetSession() {
       this.timer.reset();
       this.sessionId = null;
+      this.taskId = "";
       this.taskName = "";
       this.phase = FocusSessionPhase.Idle;
       this.status = FocusSessionStatus.Idle;

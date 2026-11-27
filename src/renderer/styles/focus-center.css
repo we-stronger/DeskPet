@@ -1,0 +1,843 @@
+:root {
+  --surface-page: #f4f7f5;
+  --surface-raised: #ffffff;
+  --surface-disabled: #edf0ef;
+  --text-primary: #1c2925;
+  --text-secondary: #53615c;
+  --text-disabled: #596660;
+  color-scheme: light;
+  font-family: "Segoe UI", "Microsoft YaHei UI", sans-serif;
+  color: var(--text-primary);
+  background: var(--surface-page);
+  font-synthesis: none;
+  letter-spacing: 0;
+}
+
+* {
+  box-sizing: border-box;
+  letter-spacing: 0;
+}
+
+html,
+body {
+  width: 100%;
+  min-width: 0;
+  min-height: 100%;
+  margin: 0;
+  overflow-x: hidden;
+}
+
+body {
+  min-height: 100vh;
+  background: var(--surface-page);
+}
+
+button,
+input {
+  font: inherit;
+}
+
+button {
+  min-height: 40px;
+  border: 1px solid #cbd7d2;
+  border-radius: 7px;
+  color: #24332e;
+  background: var(--surface-raised);
+  cursor: pointer;
+  transition: border-color 120ms ease, background-color 120ms ease, color 120ms ease;
+}
+
+button:hover:not(:disabled) {
+  border-color: #6d9d8b;
+  background: #eef6f2;
+}
+
+button:focus-visible,
+input:focus-visible,
+summary:focus-visible {
+  outline: 3px solid #9cc9b7;
+  outline-offset: 2px;
+}
+
+button:disabled {
+  color: var(--text-disabled);
+  background: var(--surface-disabled);
+  cursor: not-allowed;
+}
+
+.focus-center-root {
+  min-height: 100vh;
+}
+
+.focus-loading {
+  min-height: 100vh;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 10px;
+  padding: 32px;
+  color: var(--text-secondary);
+  text-align: center;
+}
+
+.focus-loading__mark {
+  display: grid;
+  width: 48px;
+  height: 48px;
+  place-items: center;
+  border: 2px solid #70a58f;
+  border-radius: 50%;
+  color: #397461;
+  font-size: 28px;
+}
+
+.focus-loading p {
+  margin: 0;
+}
+
+.focus-center-workbench {
+  width: min(1120px, 100%);
+  min-width: 0;
+  margin: 0 auto;
+  padding: 20px 24px 32px;
+}
+
+.focus-command-bar {
+  min-height: 70px;
+  display: grid;
+  grid-template-columns: minmax(170px, auto) minmax(220px, 1fr) auto;
+  align-items: center;
+  gap: 22px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid #d8e0dc;
+}
+
+.focus-eyebrow,
+.focus-section-heading span,
+.focus-command-bar__status,
+.focus-current-task,
+.focus-task-row__content span,
+.focus-history-row time,
+.focus-history-row > span:last-child,
+.focus-history-band small {
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.focus-command-bar h1,
+.focus-section-heading h2 {
+  margin: 2px 0 0;
+  color: var(--text-primary);
+}
+
+.focus-command-bar h1 {
+  font-size: 22px;
+}
+
+.focus-section-heading h2 {
+  font-size: 17px;
+}
+
+.focus-command-bar__status {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 18px;
+}
+
+.focus-connection {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.focus-connection::before {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #d39154;
+  content: "";
+}
+
+.focus-connection.is-connected::before {
+  background: #3c9b75;
+}
+
+.focus-command-bar__actions,
+.focus-timer-controls,
+.focus-task-row__actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.focus-command-bar__actions button {
+  padding: 0 14px;
+}
+
+.focus-operation-status {
+  min-height: 34px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 12px 0 -2px;
+  color: #397461;
+  font-size: 13px;
+}
+
+.focus-spinner {
+  width: 14px;
+  height: 14px;
+  border: 2px solid #b8d5c9;
+  border-top-color: #397461;
+  border-radius: 50%;
+  animation: focus-spin 800ms linear infinite;
+}
+
+@keyframes focus-spin {
+  to { transform: rotate(360deg); }
+}
+
+.focus-workbench-grid {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(300px, .85fr);
+  gap: 24px;
+  padding: 24px 0;
+  border-bottom: 1px solid #d8e0dc;
+}
+
+.focus-timer-panel,
+.focus-task-panel {
+  min-width: 0;
+}
+
+.focus-task-panel {
+  padding-left: 24px;
+  border-left: 1px solid #d8e0dc;
+}
+
+.focus-section-heading {
+  display: flex;
+  min-height: 46px;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.focus-current-task {
+  min-height: 22px;
+  margin: 24px 0 0;
+  overflow-wrap: anywhere;
+}
+
+.focus-timer {
+  display: block;
+  min-height: 112px;
+  margin: 4px 0 8px;
+  color: #16241f;
+  font-size: 74px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+  line-height: 1.35;
+}
+
+.focus-phase-progress,
+.focus-goal-progress,
+.focus-trend progress {
+  overflow: hidden;
+  border: 0;
+  border-radius: 3px;
+  background: #dfe6e2;
+  accent-color: #478b73;
+}
+
+.focus-phase-progress {
+  width: 100%;
+  height: 7px;
+}
+
+.focus-timer-controls {
+  min-height: 46px;
+  margin-top: 28px;
+  flex-wrap: wrap;
+}
+
+.focus-timer-controls button {
+  min-width: 96px;
+  padding: 0 16px;
+}
+
+.focus-timer-controls button:last-child:not(.focus-primary-button) {
+  min-width: 42px;
+}
+
+.focus-primary-button {
+  border-color: #34765f;
+  color: #ffffff;
+  background: #34765f;
+  font-weight: 650;
+}
+
+.focus-primary-button:hover:not(:disabled) {
+  border-color: #285e4b;
+  color: #ffffff;
+  background: #285e4b;
+}
+
+.focus-primary-button span {
+  margin-right: 8px;
+}
+
+.focus-connection-note {
+  margin: 18px 0 0;
+  color: #75401f;
+  font-size: 13px;
+}
+
+.focus-quick-add {
+  margin: 14px 0;
+}
+
+.focus-quick-add > label {
+  display: block;
+  margin-bottom: 7px;
+  color: #43534d;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.focus-quick-add > div {
+  display: grid;
+  grid-template-columns: minmax(120px, 1fr) auto auto;
+  gap: 7px;
+}
+
+.focus-quick-add input {
+  min-width: 0;
+  height: 40px;
+  border: 1px solid #cbd7d2;
+  border-radius: 7px;
+  color: #1c2925;
+  background: #ffffff;
+  padding: 0 11px;
+}
+
+.focus-estimate {
+  display: flex;
+  height: 40px;
+  align-items: center;
+  gap: 5px;
+  border: 1px solid #cbd7d2;
+  border-radius: 7px;
+  padding: 0 8px;
+  color: var(--text-secondary);
+  background: var(--surface-raised);
+  font-size: 12px;
+}
+
+.focus-estimate input {
+  width: 38px;
+  height: 28px;
+  border: 0;
+  padding: 0;
+  text-align: center;
+}
+
+.focus-quick-add button {
+  padding: 0 14px;
+}
+
+.focus-quick-add .focus-add-start { margin-top: 7px; }
+.focus-duration-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+.focus-duration-presets button {
+  min-height: 30px;
+  font-size: 12px;
+}
+.focus-duration-presets button[aria-pressed="true"] {
+  background: #e3f2eb;
+  border-color: #37836c;
+}
+
+.focus-task-scroll {
+  max-height: 370px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+
+.focus-task-list,
+.focus-history-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.focus-task-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  min-height: 60px;
+  margin-bottom: 7px;
+  border: 1px solid #dbe2df;
+  border-radius: 7px;
+  padding: 8px 9px 8px 12px;
+  background: var(--surface-raised);
+}
+
+.focus-task-row.is-selected {
+  border-color: #5a997f;
+  box-shadow: inset 3px 0 0 #3f886d;
+}
+
+.focus-task-row.is-completed strong {
+  color: var(--text-secondary);
+  text-decoration: line-through;
+}
+
+.focus-task-row__content {
+  min-width: 0;
+}
+
+.focus-task-row__content .focus-task-select {
+  display: block;
+  width: 100%;
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  color: var(--text-primary);
+}
+.focus-task-select:disabled { background: transparent; cursor: default; }
+.focus-task-select strong { margin: 0; line-height: 1.5; }
+.focus-task-row__actions { display: flex; align-items: center; }
+.focus-task-menu { position: relative; }
+.focus-task-menu summary { display: grid; width: 36px; height: 40px; place-items: center; cursor: pointer; list-style: none; border-radius: 5px; font-size: 22px; }
+.focus-task-menu summary::-webkit-details-marker { display: none; }
+.focus-task-menu[open] summary { background: #e5eee9; }
+.focus-task-menu > div { position: absolute; z-index: 8; right: 0; top: 40px; display: grid; min-width: 120px; padding: 5px; border: 1px solid #cbd7d2; border-radius: 6px; background: #fff; box-shadow: 0 8px 20px #162c201a; }
+.focus-task-menu > div button { width: 100%; white-space: nowrap; padding: 0 12px; border: 0; text-align: left; }
+.focus-task-menu button[data-task-action="delete"] { color: #a23540; }
+.focus-task-row:has(.focus-task-menu[open]) { align-items: start; padding-bottom: 102px; }
+.focus-task-row.is-editing { display: block; padding: 12px; }
+.focus-task-editor { display: grid; grid-template-columns: minmax(0, 1fr) 88px; gap: 10px; }
+.focus-task-editor label { display: grid; gap: 5px; color: var(--text-secondary); font-size: 12px; }
+.focus-task-editor input { width: 100%; min-width: 0; height: 38px; padding: 0 9px; border: 1px solid #a4bcaf; border-radius: 5px; background: #fff; color: var(--text-primary); }
+.focus-task-editor > div { grid-column: 1 / -1; display: flex; gap: 8px; }
+.focus-task-editor > div button { width: auto; min-width: 72px; padding: 0 14px; }
+.focus-task-editor button[type="submit"] { background: #397b63; color: #fff; }
+.focus-next-step { padding: 10px 12px; border-left: 3px solid #4e9275; background: #e5f2eb; color: #24543e; font-size: 14px; }
+
+.focus-task-row__content strong,
+.focus-task-row__content span {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.focus-task-row__content strong {
+  margin-bottom: 3px;
+  font-size: 14px;
+}
+
+.focus-task-row__actions {
+  gap: 4px;
+}
+
+.focus-task-row__actions button {
+  width: 40px;
+  min-width: 40px;
+  min-height: 40px;
+  padding: 0;
+}
+
+.focus-completed-tasks {
+  margin-top: 14px;
+  border-top: 1px solid #e0e6e3;
+  padding-top: 12px;
+}
+
+.focus-completed-tasks summary,
+.focus-history-band summary {
+  cursor: pointer;
+}
+
+.focus-completed-tasks summary {
+  margin-bottom: 10px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.focus-completed-tasks > button {
+  min-height: 40px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+
+.focus-empty {
+  margin: 10px 0;
+  padding: 18px 12px;
+  border: 1px dashed #cbd7d2;
+  border-radius: 7px;
+  color: var(--text-secondary);
+  text-align: center;
+}
+
+.focus-overview-band {
+  min-width: 0;
+  padding: 24px 0;
+  border-bottom: 1px solid #d8e0dc;
+}
+
+.focus-goal-progress {
+  width: 100%;
+  height: 5px;
+  margin: 8px 0 18px;
+}
+
+.focus-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1px;
+  margin: 0 0 22px;
+  background: #d8e0dc;
+}
+
+.focus-metrics div {
+  min-width: 0;
+  padding: 13px 15px;
+  background: var(--surface-page);
+}
+
+.focus-metrics dt {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.focus-metrics dd {
+  margin: 5px 0 0;
+  color: #1d3029;
+  font-size: 23px;
+  font-weight: 650;
+}
+
+.focus-metrics dd span {
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.focus-trend {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: repeat(7, minmax(50px, 1fr));
+  gap: 10px;
+  overflow-x: auto;
+}
+
+.focus-trend__day {
+  display: grid;
+  grid-template-rows: 20px 66px 20px;
+  align-items: end;
+  justify-items: center;
+  gap: 5px;
+  color: var(--text-secondary);
+  font-size: 11px;
+}
+
+.focus-trend progress {
+  width: 12px;
+  height: 66px;
+  writing-mode: vertical-lr;
+  direction: rtl;
+}
+
+.focus-trend__empty {
+  width: 100%;
+}
+
+.focus-history-band {
+  padding: 20px 0 0;
+}
+
+.focus-history-band > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  list-style: none;
+}
+
+.focus-history-band > summary::-webkit-details-marker {
+  display: none;
+}
+
+.focus-history-band summary strong,
+.focus-history-band summary small {
+  display: block;
+}
+
+.focus-history-band summary small {
+  margin-top: 4px;
+  font-weight: 400;
+}
+
+.focus-history-toolbar {
+  display: flex;
+  justify-content: flex-end;
+  padding: 12px 0 8px;
+}
+
+.focus-history-toolbar button {
+  min-height: 40px;
+  padding: 0 10px;
+  color: #7a3d31;
+  font-size: 12px;
+}
+
+.focus-history-scroll {
+  max-height: 260px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+
+.focus-history-row {
+  display: grid;
+  grid-template-columns: 8px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 12px;
+  min-height: 54px;
+  border-bottom: 1px solid #e0e6e3;
+  padding: 8px 2px;
+}
+
+.focus-history-row__marker {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #3f886d;
+}
+
+.focus-history-row.is-interrupted .focus-history-row__marker {
+  background: #c46c57;
+}
+
+.focus-history-row.is-break .focus-history-row__marker {
+  background: #d19b45;
+}
+
+.focus-history-row.is-unknown .focus-history-row__marker {
+  background: #687181;
+}
+
+.focus-history-row.is-unknown strong {
+  color: #4d5665;
+}
+
+.focus-history-row div {
+  min-width: 0;
+}
+
+.focus-history-row strong,
+.focus-history-row div span {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.focus-history-row div span {
+  margin-top: 3px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.focus-operation-feedback {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 10;
+  max-width: min(360px, calc(100vw - 40px));
+  padding: 11px 14px;
+  border: 1px solid #bdcbc5;
+  border-radius: 7px;
+  color: #24332e;
+  background: #ffffff;
+  box-shadow: 0 10px 28px rgba(28, 52, 43, 0.16);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.focus-operation-feedback.is-success {
+  border-color: #82ae9d;
+  color: #205c48;
+  background: #f0f8f4;
+}
+
+.focus-operation-feedback.is-warning {
+  border-color: #cba66e;
+  color: #704619;
+  background: #fff8e8;
+}
+
+.focus-operation-feedback.is-error {
+  border-color: #d49a90;
+  color: #752f26;
+  background: #fff2f0;
+}
+
+.focus-operation-feedback:empty {
+  display: none;
+}
+
+@media (max-width: 760px) {
+  .focus-center-workbench {
+    padding: 16px;
+  }
+
+  .focus-command-bar {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .focus-command-bar__status {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    flex-wrap: wrap;
+  }
+
+  .focus-command-bar__actions {
+    justify-content: flex-end;
+    flex-wrap: wrap;
+  }
+
+  .focus-workbench-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+    padding: 16px 0;
+  }
+
+  .focus-timer-panel {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px 16px;
+  }
+
+  .focus-timer-panel > .focus-section-heading,
+  .focus-timer-panel > .focus-current-task {
+    grid-column: 1;
+    margin: 0;
+  }
+
+  .focus-timer-panel > .focus-phase-progress,
+  .focus-timer-panel > .focus-timer-controls,
+  .focus-timer-panel > .focus-next-step,
+  .focus-timer-panel > .focus-connection-note {
+    grid-column: 1 / -1;
+  }
+
+  .focus-timer-controls {
+    margin-top: 8px;
+  }
+
+  .focus-task-panel {
+    padding-top: 16px;
+    padding-left: 0;
+    border-top: 1px solid #d8e0dc;
+    border-left: 0;
+  }
+
+  .focus-timer {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    align-self: center;
+    min-height: 64px;
+    margin: 0;
+    font-size: 48px;
+  }
+
+  .focus-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 520px) {
+  .focus-command-bar {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .focus-command-bar__actions {
+    justify-content: flex-start;
+  }
+
+  .focus-quick-add > div {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .focus-quick-add > div > input:first-child {
+    grid-column: 1 / -1;
+  }
+
+  .focus-task-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .focus-task-row__actions {
+    justify-content: flex-end;
+  }
+
+  .focus-history-row {
+    grid-template-columns: 8px minmax(0, 1fr) auto;
+  }
+
+  .focus-history-row > span:last-child {
+    grid-column: 2 / -1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto;
+    transition: none;
+  }
+
+  .focus-spinner {
+    animation: none;
+  }
+}
+.focus-round-duration {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+  font-size: 13px;
+}
+
+.focus-round-duration input {
+  box-sizing: border-box;
+  width: 72px;
+  min-height: 34px;
+  padding: 4px 8px;
+  color: inherit;
+  background: transparent;
+  border: 1px solid currentColor;
+  border-radius: 6px;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+}
+.focus-task-row__actions button.focus-next-task {
+  width: auto;
+  min-width: 0;
+  padding-inline: 7px;
+  white-space: nowrap;
+  font-size: 12px;
+}
+
+#focus-duration-error { color: #a72735; }

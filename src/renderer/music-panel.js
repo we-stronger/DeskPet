@@ -112,7 +112,7 @@
       "empty-playlist-id": "没有选中歌单。",
       "open-failed": "打开网易云失败。",
     };
-    return map[error] || (error ? `操作失败：${error}` : "操作失败。");
+    return root.DeskpetMusicFeedback?.errorText(error, map[error]) || map[error] || "操作失败，请稍后重试。";
   }
 
   async function runBusyAction(button, action) {
@@ -156,6 +156,7 @@
       artist: artistFromSongRow(item),
       playlistId: currentPlaylistId,
       liked: item.querySelector(".music-panel-like-song")?.getAttribute("aria-pressed") === "true" || /喜欢/.test(currentPlaylistName || ""),
+      coverUrl: item.getAttribute("data-cover-url") || "",
     })).filter((item) => item.id);
   }
 
@@ -167,6 +168,7 @@
       album: "播放历史",
       duration: 0,
       playable: true,
+      coverUrl: item.coverUrl || "",
     }));
   }
 
@@ -284,6 +286,11 @@
       }
     }
 
+    const detachQueue = root.DeskpetMusicQueueControls?.attach({ element: panel, bridge, feedback: setStatus, onChanged: () => showPlaybackQueue() });
+    const unsubscribeQueue = bridge.onMusicPlaybackStateChanged?.((state) => {
+      if (!panel.hidden && currentView === "queue") setContent(searchView.renderPlaybackList(state.queue, { ...state, kind: "queue" }));
+    });
+    root.addEventListener("beforeunload", () => { detachQueue?.(); unsubscribeQueue?.(); }, { once: true });
     applyPanelPosition();
     return panel;
   }
@@ -350,7 +357,9 @@
           <span>扫码后可以查看歌单、私人 FM 和推荐内容。</span>
         </div>
         <button id="music-panel-login-btn" type="button">扫码登录</button>
-      </div>`;
+      </div>
+      <div class="music-panel-searchbar"><input id="music-panel-search-input" type="search" placeholder="输入歌曲或歌手" /><button id="music-panel-search-btn" type="button">搜索</button></div>
+      <div class="music-panel-action-row"><button id="music-panel-queue-btn" type="button">播放队列</button><button id="music-panel-history-btn" type="button">播放历史</button><button id="music-panel-open-window-btn" type="button">在新窗口中打开</button></div>`;
     bindActionBar();
     return false;
   }
@@ -387,6 +396,7 @@
       title: row?.querySelector("strong")?.textContent?.trim() || "",
       artist: artistFromSongRow(row),
       liked: likeButton?.getAttribute("aria-pressed") === "true" || currentPlaylistIsLiked,
+      coverUrl: row?.getAttribute("data-cover-url") || "",
     };
   }
 
@@ -531,7 +541,7 @@
           audioPlayer: root.DeskpetAudioPlayer,
           queue: queueFromCurrentSongList(),
           playlistId: currentPlaylistId,
-          meta: { title, artist, liked: song.liked === true },
+          meta: { title, artist, liked: song.liked === true, coverUrl: song.coverUrl || "" },
           setStatus,
           logger: root.console,
         }));
@@ -576,7 +586,12 @@
       queue,
       mode: normalizedMode,
       playlistId: currentPlaylistId,
-      meta: { title: first.title, artist: first.artist, liked: first.liked === true },
+      meta: {
+        title: first.title,
+        artist: first.artist,
+        liked: first.liked === true,
+        coverUrl: first.coverUrl || "",
+      },
       setStatus,
       logger: root.console,
     });
@@ -604,7 +619,12 @@
       queue: kind === "queue" ? state.queue : undefined,
       mode: state.mode,
       playlistId: item.playlistId,
-      meta: { title: item.title, artist: item.artist, liked: item.liked === true },
+      meta: {
+        title: item.title,
+        artist: item.artist,
+        liked: item.liked === true,
+        coverUrl: item.coverUrl || "",
+      },
       setStatus,
       logger: root.console,
     });
@@ -617,16 +637,18 @@
   }
 
   async function showPlaybackQueue() {
+    currentView = "queue";
     currentPlaylistId = "";
     currentPlaylistName = "";
     currentPlaylistIsLiked = false;
     const service = root.DeskpetMusicPlaybackService;
     const state = service ? await service.syncPlaybackState(bridge) : { queue: [], currentIndex: -1 };
     setStatus(state.queue.length ? `队列中有 ${state.queue.length} 首歌曲。` : "播放队列为空。", state.queue.length ? "ok" : "empty");
-    setContent(searchView.renderPlaybackList(state.queue, { kind: "queue", currentIndex: state.currentIndex }));
+    setContent(searchView.renderPlaybackList(state.queue, { ...state, kind: "queue" }));
   }
 
   async function showPlaybackHistory() {
+    currentView = "history";
     currentPlaylistId = "";
     currentPlaylistName = "";
     currentPlaylistIsLiked = false;
@@ -732,6 +754,7 @@
     });
   }
 
+  let searchRequest = 0;
   async function runSearch() {
     const input = panel.querySelector("#music-panel-search-input");
     const keyword = input && input.value.trim();
@@ -745,14 +768,16 @@
     currentPlaylistName = "";
     currentPlaylistIsLiked = false;
     setStatus("我帮你找找。", "info");
+    const request = ++searchRequest;
     const result = await bridge.searchMusic(keyword, 20).catch(() => null);
+    if (request !== searchRequest || currentView !== "search") return;
     if (!result || !result.success) {
       setStatus(statusText((result && result.error) || "network-error"), "error", {
         actionLabel: "重试",
         onAction: () => runSearch(),
       });
-      setContent(searchView.renderSongList([], { emptyText: "没有找到结果。" }));
-      bubble("没有找到结果。");
+      setContent(searchView.renderSongList([], { emptyText: "搜索失败，请重试。" }));
+      bubble("搜索失败了。");
       return;
     }
     setStatus(result.songs.length ? "找到这些歌。" : "没有找到结果。", result.songs.length ? "ok" : "empty");
@@ -831,13 +856,11 @@
     // or the user opened the panel again right after the success event
     // fired), make sure the actions/content still reflect the logged-in
     // state instead of falling into the default copy.
-    if (loggedIn) {
-      setStatus("", null);
-      setContent('<div class="music-panel-empty">可以搜索音乐，或者查看我的歌单。</div>');
-      notifyShapeChanged();
-      return;
-    }
-    if (currentView === "search") {
+    if (currentView === "queue") {
+      await showPlaybackQueue();
+    } else if (currentView === "history") {
+      await showPlaybackHistory();
+    } else if (currentView === "search") {
       if (!loggedIn) setContent('<div class="music-panel-empty">可以直接搜索，也可以扫码登录后查看歌单。</div>');
       else setContent('<div class="music-panel-empty">输入歌曲或歌手开始搜索。</div>');
     } else if (currentView === "playlists") {

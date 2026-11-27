@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none';">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>专注中心 · DeskPet</title>
+  <link rel="stylesheet" href="styles/focus-center.css">
+</head>
+<body>
+  <div id="focus-center-root" class="focus-center-root">
+    <main class="focus-loading" role="status" aria-live="polite" aria-label="专注中心加载状态">
+      <span class="focus-loading__mark" aria-hidden="true">◎</span>
+      <strong>正在加载专注中心</strong>
+      <p>正在同步任务、计时状态与专注记录。</p>
+    </main>
+  </div>
+  <div id="focus-operation-feedback" class="focus-operation-feedback" role="status" aria-live="polite"></div>
+  <script src="focus-statistics.js"></script>
+  <script src="focus-center-view.js"></script>
+  <script src="focus-center.js"></script>
+</body>
+</html>

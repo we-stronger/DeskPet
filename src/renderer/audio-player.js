@@ -9,6 +9,8 @@
   let nextLyric = null;
   let isPlaying = false;
   let hasEnded = false;
+  let volume = 1;
+  let muted = false;
   const listeners = new Set();
 
   function parseTimestamp(raw) {
@@ -128,31 +130,44 @@
     const audio = new AudioCtor(url);
     audio.preload = "auto";
     currentAudio = audio;
+    audio.volume = volume;
+    audio.muted = muted;
     currentSource = url;
     currentMeta = meta && typeof meta === "object" ? { ...meta } : null;
     currentLyrics = mergeLyrics(currentMeta && currentMeta.lyric, currentMeta && currentMeta.tlyric);
     currentLyric = null;
     nextLyric = null;
     hasEnded = false;
+    const startTime = Number(currentMeta?.startTime);
+    function restorePosition() {
+      if (currentAudio !== audio || !(startTime > 0) || !Number.isFinite(audio.duration)) return;
+      if (startTime < audio.duration - 0.5) audio.currentTime = startTime;
+    }
     if (typeof audio.addEventListener === "function") {
+      if (startTime > 0) audio.addEventListener("loadedmetadata", restorePosition, { once: true });
       audio.addEventListener("timeupdate", updateCurrentLyric);
       audio.addEventListener("ended", () => {
+        if (currentAudio !== audio) return;
         isPlaying = false;
         hasEnded = true;
         emitState();
       });
       audio.addEventListener("pause", () => {
+        if (currentAudio !== audio) return;
         isPlaying = false;
         emitState();
       });
       audio.addEventListener("play", () => {
+        if (currentAudio !== audio) return;
         isPlaying = true;
         hasEnded = false;
         emitState();
       });
     }
     try {
+      if (audio.readyState >= 1) restorePosition();
       await audio.play();
+      if (currentAudio !== audio) return { success: false, error: "playback-superseded" };
       isPlaying = true;
       updateCurrentLyric();
       emitState();
@@ -162,7 +177,7 @@
       if (logger && typeof logger.warn === "function") {
         logger.warn("[audio-player] playUrl failed", (error && error.message) || "audio-play-failed");
       }
-      stop();
+      if (currentAudio === audio) stop();
       return { success: false, error: (error && error.message) || "audio-play-failed" };
     }
   }
@@ -218,6 +233,15 @@
     return () => listeners.delete(listener);
   }
 
+  function setVolume(percent, isMuted) {
+    if (Number.isFinite(percent)) volume = Math.max(0, Math.min(1, percent / 100));
+    muted = isMuted === true;
+    if (currentAudio) {
+      currentAudio.volume = volume;
+      currentAudio.muted = muted;
+    }
+  }
+
   root.DeskpetAudioPlayer = {
     playUrl,
     stop,
@@ -226,5 +250,6 @@
     getState,
     onStateChange,
     togglePlayPause,
+    setVolume,
   };
 })(typeof window !== "undefined" ? window : globalThis);

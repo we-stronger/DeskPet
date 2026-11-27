@@ -16,7 +16,10 @@
     ? new window.OperationFeedback({ host: feedbackHost })
     : null;
   let statusRevision = 0;
-  if (statusEl) statusEl.hidden = Boolean(feedback);
+  if (statusEl) {
+    statusEl.hidden = Boolean(feedback);
+    statusEl.setAttribute("aria-live", feedback ? "off" : "polite");
+  }
 
   function setStatus(message, tone) {
     statusRevision += 1;
@@ -82,6 +85,40 @@
     });
     if (moveFocus) activeTab.focus();
   }
+  window.addEventListener?.("beforeunload", bridge.onShowAiSettings?.(() => showTab("llm", { moveFocus: true })) || (() => {}));
+  window.addEventListener?.("beforeunload", bridge.onShowPetSettings?.(() => showTab("appearance", { moveFocus: true })) || (() => {}));
+
+  function bindDataAction(id, run, success) {
+    const button = document.getElementById(id);
+    button?.addEventListener("click", async () => {
+      if (button.disabled) return;
+      button.disabled = true;
+      try {
+        const result = await run();
+        if (result?.error === "cancelled") return;
+        if (result?.success) setStatus(success, "success");
+        else setStatus({
+          "invalid-backup": "这个文件不是有效的 DeskPet 备份。",
+          "active-session": "请先暂停音乐并结束本轮专注，再恢复备份。",
+          busy: "已有文件对话框打开。",
+        }[result?.error] || "操作失败，请重试。", "error");
+      } catch {
+        setStatus("操作失败，请重试。", "error");
+      } finally { button.disabled = false; }
+    });
+  }
+  bindDataAction("settings-open-data-directory", () => bridge.openDataDirectory(), "已打开数据目录");
+  bindDataAction("settings-export-data", () => bridge.exportDataBackup(), "已导出备份");
+  bindDataAction("settings-restore-data", async () => {
+    const result = await bridge.previewDataBackup();
+    if (!result?.success) return result;
+    const { exportedAt, tasks, focusRecords, queue, history } = result.summary;
+    const date = exportedAt ? new Date(exportedAt).toLocaleString("zh-CN") : "未知";
+    if (!window.confirm(`备份时间：${date}\n任务 ${tasks} 项，专注记录 ${focusRecords} 条，播放队列 ${queue} 首，播放历史 ${history} 条。\n\n确认替换这些本地数据并重启？`)) {
+      return { success: false, error: "cancelled" };
+    }
+    return bridge.restoreDataBackup();
+  }, "即将重启并恢复备份");
 
   tabs.forEach((tab) => {
     tab.addEventListener("click", () => showTab(tab.dataset.tab));
@@ -107,7 +144,7 @@
     });
   });
 
-  async function openMusicSurface(button, { successMessage, errorMessage, successTone = "info" }) {
+  async function openMusicSurface(button, { successMessage, errorMessage, successTone = "info", view = "search" }) {
     if (button) {
       button.disabled = true;
       button.setAttribute("aria-busy", "true");
@@ -117,7 +154,7 @@
       if (!bridge || typeof bridge.openMusicWindow !== "function") {
         throw new Error("music bridge unavailable");
       }
-      const result = await bridge.openMusicWindow();
+      const result = await bridge.openMusicWindow({ view });
       if (!result || result.success !== true) {
         throw new Error(result?.error || "music window did not confirm success");
       }
@@ -137,6 +174,7 @@
   const openMusicButton = document.getElementById("settings-open-music");
   const openQueueButton = document.getElementById("settings-open-queue");
   const openHistoryButton = document.getElementById("settings-open-history");
+  const openFocusCenterButton = document.getElementById("settings-open-focus-center");
 
   openMusicButton?.addEventListener("click", () => openMusicSurface(openMusicButton, {
     successMessage: "音乐面板已打开。",
@@ -144,13 +182,35 @@
     successTone: "success",
   }));
   openQueueButton?.addEventListener("click", () => openMusicSurface(openQueueButton, {
-    successMessage: "请在音乐面板中打开播放队列。",
+    view: "queue",
+    successMessage: "播放队列已打开。",
     errorMessage: "音乐面板打开失败，请稍后重试。",
   }));
   openHistoryButton?.addEventListener("click", () => openMusicSurface(openHistoryButton, {
-    successMessage: "请在音乐面板中打开播放历史。",
+    view: "history",
+    successMessage: "播放历史已打开。",
     errorMessage: "音乐面板打开失败，请稍后重试。",
   }));
+  openFocusCenterButton?.addEventListener("click", async () => {
+    openFocusCenterButton.disabled = true;
+    openFocusCenterButton.setAttribute("aria-busy", "true");
+    setStatus("正在打开专注中心…", "info");
+    try {
+      if (!bridge || typeof bridge.openFocusCenter !== "function") {
+        throw new Error("focus center bridge unavailable");
+      }
+      const result = await bridge.openFocusCenter({});
+      if (!result || result.success !== true) {
+        throw new Error(result?.error || "focus center did not confirm success");
+      }
+      setStatus("专注中心已打开。", "success");
+    } catch (_error) {
+      setStatus("专注中心打开失败。", "error");
+    } finally {
+      openFocusCenterButton.disabled = false;
+      openFocusCenterButton.setAttribute("aria-busy", "false");
+    }
+  });
   document.getElementById("settings-clear-history")?.addEventListener("click", async (event) => {
     if (!window.confirm("确定清空全部播放历史吗？")) return;
     const button = event.currentTarget;
@@ -191,6 +251,17 @@
     return Math.max(min, Math.min(max, Math.round(n)));
   }
 
+  function responseError(response) {
+    if (!response || typeof response !== "object" || response.success !== false) return "";
+    return String(response.error || response.message || "IPC 操作失败").slice(0, 120);
+  }
+
+  function setControlPending(control, pending) {
+    if (!control) return;
+    control.disabled = pending;
+    control.setAttribute("aria-busy", pending ? "true" : "false");
+  }
+
   async function loadSettings() {
     if (!bridge || typeof bridge.getSettings !== "function") {
       setStatus("无法读取设置（bridge 不可用）", "error");
@@ -198,6 +269,8 @@
     }
     try {
       const settings = await bridge.getSettings();
+      const error = responseError(settings);
+      if (error) throw new Error(error);
       cachedSettings = settings || {};
       return cachedSettings;
     } catch (error) {
@@ -214,6 +287,11 @@
     }
     try {
       const updated = await bridge.updateSettings(patch || {});
+      const error = responseError(updated);
+      if (error) {
+        lastSaveError = error;
+        return null;
+      }
       cachedSettings = updated || cachedSettings;
       return updated;
     } catch (error) {
@@ -237,6 +315,109 @@
   }
 
   // ---- appearance tab -------------------------------------------------
+  const petList = document.getElementById("pet-library-list");
+  const petImport = document.getElementById("pet-library-import");
+  let petActionPending = false;
+
+  function markSelectedPet(id) {
+    petList?.querySelectorAll("[data-pet-select]").forEach(button => {
+      button.setAttribute("aria-pressed", String(button.dataset.petSelect === id));
+    });
+  }
+
+  async function loadPetLibrary() {
+    if (!petList || !bridge?.listPetSkins) return false;
+    const result = await bridge.listPetSkins().catch(() => null);
+    if (!result?.success) return false;
+    const cards = result.pets.map(item => {
+      const card = document.createElement("div");
+      card.className = "pet-library__item";
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "pet-library__choice";
+      button.dataset.petSelect = item.id;
+      const preview = document.createElement("span");
+      preview.className = "pet-library__preview";
+      const image = document.createElement("img");
+      image.alt = "";
+      image.loading = "lazy";
+      if (item.preview) image.src = item.preview;
+      else bridge.getPetImage(item.id).then(src => { if (src) image.src = src; }).catch(() => {});
+      const name = document.createElement("span");
+      name.textContent = item.name;
+      name.title = item.name;
+      preview.append(image);
+      button.append(preview, name);
+      card.append(button);
+      if (item.custom) {
+        const remove = document.createElement("button");
+        remove.type = "button";
+        remove.className = "pet-library__remove";
+        remove.dataset.petRemove = item.id;
+        remove.dataset.petName = item.name;
+        const label = `移除 ${item.name}`;
+        remove.setAttribute("aria-label", label);
+        remove.title = label;
+        remove.textContent = "×";
+        card.append(remove);
+      }
+      return card;
+    });
+    petList.replaceChildren(...cards);
+    markSelectedPet(result.selectedId);
+    return true;
+  }
+
+  async function runPetLibraryAction(action, { refresh = false, done = "已切换宠物" } = {}) {
+    if (petActionPending) return;
+    petActionPending = true;
+    petImport.disabled = true;
+    petList.setAttribute("aria-busy", "true");
+    try {
+      const result = await action();
+      if (result?.error === "cancelled") return;
+      if (!result?.success) {
+        const messages = {
+          "invalid-image": "请选择非空白的 PNG（不超过 2048 × 2048 像素、8 MB）。",
+          "library-full": "最多可导入 24 个宠物，请先移除不再使用的图片。",
+          "pet-not-found": "找不到这个宠物，请刷新设置窗口。",
+        };
+        setStatus(messages[result?.error] || "宠物操作失败，请重试。", "error");
+        return;
+      }
+      if (refresh) await loadPetLibrary();
+      else markSelectedPet(result.selectedId);
+      setStatus(done, "success");
+    } catch {
+      setStatus("宠物操作失败，请重试。", "error");
+    } finally {
+      petActionPending = false;
+      petImport.disabled = false;
+      petList.removeAttribute("aria-busy");
+    }
+  }
+
+  petImport?.addEventListener("click", () => runPetLibraryAction(() => bridge.importPetSkin(), {
+    refresh: true, done: "已导入并切换宠物",
+  }));
+  petList?.addEventListener("click", (event) => {
+    const select = event.target.closest("[data-pet-select]");
+    if (select && select.getAttribute("aria-pressed") !== "true") {
+      runPetLibraryAction(() => bridge.selectPetSkin(select.dataset.petSelect));
+    }
+    const remove = event.target.closest("[data-pet-remove]");
+    if (remove && !petActionPending && window.confirm(`从宠物库移除「${remove.dataset.petName}」？`)) {
+      runPetLibraryAction(() => bridge.removePetSkin(remove.dataset.petRemove), { refresh: true, done: "已移除宠物" })
+        .then(() => petImport.focus());
+    }
+  });
+  if (petList && bridge?.listPetSkins) {
+    loadPetLibrary().then(ok => { if (!ok) setStatus("未能读取宠物库。", "error"); });
+    const unsubscribePet = bridge.onSettingsChanged?.(next => {
+      if (typeof next?.petSkinId === "string") markSelectedPet(next.petSkinId);
+    });
+    if (unsubscribePet) window.addEventListener("beforeunload", unsubscribePet, { once: true });
+  }
 
   function bindSlider(inputId, valueId, key, min, max, fallback) {
     const input = document.getElementById(inputId);
@@ -339,7 +520,7 @@
 
   // ---- focus tab ------------------------------------------------------
 
-  function bindNumber(inputId, key, min, max, fallback) {
+  function bindNumber(inputId, key, min, max, fallback, onSaved) {
     const input = document.getElementById(inputId);
     if (!input) return;
     const apply = (raw) => {
@@ -348,8 +529,17 @@
       return n;
     };
     input.addEventListener("change", async () => {
+      if (input.disabled) return;
+      const previous = clampInt(cachedSettings?.[key], fallback, min, max);
       const n = apply(input.value);
-      await saveWithFeedback({ [key]: n });
+      setControlPending(input, true);
+      try {
+        const updated = await saveWithFeedback({ [key]: n });
+        if (!updated) apply(previous);
+        else if (typeof onSaved === "function") onSaved(updated);
+      } finally {
+        setControlPending(input, false);
+      }
     });
     return apply;
   }
@@ -358,95 +548,19 @@
   const applyBreakMin = bindNumber("settings-break-min", "breakDurationMinutes", 1, 60, 5);
   const applyLongBreakMin = bindNumber("settings-long-break-min", "longBreakDurationMinutes", 1, 120, 15);
   const applyFocusRounds = bindNumber("settings-focus-rounds", "focusRoundsBeforeLongBreak", 1, 12, 4);
-  const focusTaskInput = document.getElementById("settings-focus-task");
-  const recentTasksEl = document.getElementById("settings-focus-recent-tasks");
+  const applyFocusDailyGoal = bindNumber("settings-focus-daily-goal", "focusDailyGoalMinutes", 1, 720, 100);
   const clockOpacityInput = document.getElementById("settings-clock-opacity");
   const clockOpacityValue = document.getElementById("settings-clock-opacity-value");
   const autoBehaviorInput = document.getElementById("settings-auto-behavior");
   const autoWalkInput = document.getElementById("settings-auto-walk");
   const mouseReactInput = document.getElementById("settings-mouse-react");
   const dailyGreetingInput = document.getElementById("settings-daily-greeting");
-  const focusRecordsEl = document.getElementById("settings-focus-records");
-  const focusRecordsClear = document.getElementById("settings-focus-records-clear");
   const focusNotificationsInput = document.getElementById("settings-focus-notifications");
   const focusSoundInput = document.getElementById("settings-focus-sound");
   const focusPetReactionsInput = document.getElementById("settings-focus-pet-reactions");
   const focusConfirmInterruptInput = document.getElementById("settings-focus-confirm-interrupt");
-
-  function escapeHtml(value) {
-    return String(value ?? "").replace(/[&<>\"']/g, (character) => ({
-      "&": "&amp;",
-      "<": "&lt;",
-      ">": "&gt;",
-      '"': "&quot;",
-      "'": "&#39;",
-    }[character]));
-  }
-
-  function getRecentTaskNames(records) {
-    const names = [];
-    const items = Array.isArray(records) ? records : [];
-    for (let index = items.length - 1; index >= 0 && names.length < 5; index -= 1) {
-      const rawTask = typeof items[index]?.task === "string"
-        ? items[index].task
-        : items[index]?.taskName;
-      const task = typeof rawTask === "string"
-        ? rawTask.trim().slice(0, 60)
-        : "";
-      if (task && !names.includes(task)) names.push(task);
-    }
-    return names;
-  }
-
-  function renderRecentTasks(records) {
-    if (!recentTasksEl) return;
-    const names = getRecentTaskNames(records);
-    recentTasksEl.innerHTML = names.map((task) => (
-      `<button type="button" data-focus-task="${escapeHtml(task)}">${escapeHtml(task)}</button>`
-    )).join("");
-  }
-
-  function renderFocusRecords(records) {
-    if (!focusRecordsEl) return;
-    const items = Array.isArray(records) ? records.slice().reverse().slice(0, 30) : [];
-    focusRecordsEl.innerHTML = items.length
-      ? items.map((record) => {
-        const task = escapeHtml(record?.task || record?.taskName || "未命名任务");
-        const date = escapeHtml(record?.date || record?.completedAt || "");
-        const durationMs = Number.isFinite(Number(record?.actualDurationMs))
-          ? Number(record.actualDurationMs)
-          : Number(record?.focusDurationMs || 0);
-        const minutes = Math.max(0, Math.round(durationMs / 60000));
-        const result = record?.result === "interrupted"
-          ? "中断"
-          : record?.result === "skipped"
-            ? "跳过"
-            : record?.phase && record.phase !== "focus"
-              ? "休息"
-              : "完成";
-        return `<li><strong>${task}</strong><span>${result} · ${date} · ${minutes} 分钟</span></li>`;
-      }).join("")
-      : '<li class="settings-window__records-empty">暂无专注记录</li>';
-  }
-
-  async function saveFocusTask(rawValue) {
-    const task = String(rawValue || "").trim().slice(0, 60);
-    if (focusTaskInput) focusTaskInput.value = task;
-    const updated = await saveWithFeedback({ pendingTaskName: task });
-    renderRecentTasks(updated?.focusRecords || cachedSettings?.focusRecords);
-  }
-
-  focusTaskInput?.addEventListener("change", () => saveFocusTask(focusTaskInput.value));
-  focusTaskInput?.addEventListener("keydown", (event) => {
-    if (event.key === "Enter") {
-      event.preventDefault();
-      focusTaskInput.blur();
-    }
-  });
-  recentTasksEl?.addEventListener("click", (event) => {
-    const button = event.target.closest("[data-focus-task]");
-    if (button) saveFocusTask(button.getAttribute("data-focus-task"));
-  });
+  const focusAutoBreaksInput = document.getElementById("settings-focus-auto-breaks");
+  const focusAutoFocusInput = document.getElementById("settings-focus-auto-focus");
   const clockDisplayModeInput = document.getElementById("settings-clock-display-mode");
   const focusDisplayModeInput = document.getElementById("settings-focus-display-mode");
   const clockEnabledInput = document.getElementById("settings-clock-enabled");
@@ -464,33 +578,54 @@
   function bindSelect(input, key, normalize) {
     if (!input) return;
     input.addEventListener("change", async () => {
+      if (input.disabled) return;
+      const previous = normalize(cachedSettings?.[key]);
       const value = normalize(input.value);
       input.value = value;
-      await saveWithFeedback({ [key]: value });
+      setControlPending(input, true);
+      try {
+        const updated = await saveWithFeedback({ [key]: value });
+        if (!updated) input.value = previous;
+      } finally {
+        setControlPending(input, false);
+      }
     });
   }
 
-  function bindCheckbox(input, key) {
+  function bindCheckbox(input, key, fallback = false) {
     if (!input) return;
     input.addEventListener("change", async () => {
-      await saveWithFeedback({ [key]: input.checked });
+      if (input.disabled) return;
+      const previous = typeof cachedSettings?.[key] === "boolean"
+        ? cachedSettings[key]
+        : fallback;
+      const value = input.checked;
+      setControlPending(input, true);
+      try {
+        const updated = await saveWithFeedback({ [key]: value });
+        if (!updated) input.checked = previous;
+      } finally {
+        setControlPending(input, false);
+      }
     });
   }
 
   bindSelect(clockDisplayModeInput, "clockDisplayMode", normalizeWidgetDisplayMode);
   bindSelect(focusDisplayModeInput, "focusDisplayMode", normalizeWidgetDisplayMode);
-  bindCheckbox(clockEnabledInput, "clockEnabled");
-  bindCheckbox(focusIndicatorEnabledInput, "focusIndicatorEnabled");
-  bindCheckbox(petClickThroughInput, "petClickThroughEnabled");
-  bindCheckbox(musicStatusClickThroughInput, "musicStatusClickThroughEnabled");
-  bindCheckbox(autoBehaviorInput, "autoBehaviorEnabled");
-  bindCheckbox(autoWalkInput, "autoWalkEnabled");
-  bindCheckbox(mouseReactInput, "mouseReactEnabled");
-  bindCheckbox(dailyGreetingInput, "dailyGreetingEnabled");
-  bindCheckbox(focusNotificationsInput, "focusNotificationsEnabled");
-  bindCheckbox(focusSoundInput, "focusSoundEnabled");
-  bindCheckbox(focusPetReactionsInput, "focusPetReactionsEnabled");
-  bindCheckbox(focusConfirmInterruptInput, "focusConfirmInterrupt");
+  bindCheckbox(clockEnabledInput, "clockEnabled", true);
+  bindCheckbox(focusIndicatorEnabledInput, "focusIndicatorEnabled", true);
+  bindCheckbox(petClickThroughInput, "petClickThroughEnabled", false);
+  bindCheckbox(musicStatusClickThroughInput, "musicStatusClickThroughEnabled", false);
+  bindCheckbox(autoBehaviorInput, "autoBehaviorEnabled", true);
+  bindCheckbox(autoWalkInput, "autoWalkEnabled", true);
+  bindCheckbox(mouseReactInput, "mouseReactEnabled", true);
+  bindCheckbox(dailyGreetingInput, "dailyGreetingEnabled", true);
+  bindCheckbox(focusNotificationsInput, "focusNotificationsEnabled", true);
+  bindCheckbox(focusSoundInput, "focusSoundEnabled", false);
+  bindCheckbox(focusPetReactionsInput, "focusPetReactionsEnabled", true);
+  bindCheckbox(focusConfirmInterruptInput, "focusConfirmInterrupt", true);
+  bindCheckbox(focusAutoBreaksInput, "focusAutoStartBreaks", false);
+  bindCheckbox(focusAutoFocusInput, "focusAutoStartFocus", false);
 
   if (clockOpacityInput) {
     const applyClockOpacity = (raw) => {
@@ -517,17 +652,6 @@
       successMessage: "组件位置已重置",
       errorMessage: "组件位置重置失败",
     });
-  });
-
-  focusRecordsClear?.addEventListener("click", async () => {
-    if (!window.confirm("确定清空全部专注记录吗？")) return;
-    const updated = await saveWithFeedback({ focusRecords: [] }, {
-      pendingMessage: "正在清空专注记录…",
-      successMessage: "专注记录已清空",
-      errorMessage: "专注记录清空失败",
-    });
-    renderFocusRecords(updated?.focusRecords || []);
-    renderRecentTasks(updated?.focusRecords || []);
   });
 
   if (musicStatusOpacityInput) {
@@ -616,16 +740,12 @@
     if (applyBreakMin) applyBreakMin(settings.breakDurationMinutes);
     if (applyLongBreakMin) applyLongBreakMin(settings.longBreakDurationMinutes);
     if (applyFocusRounds) applyFocusRounds(settings.focusRoundsBeforeLongBreak);
+    if (applyFocusDailyGoal) applyFocusDailyGoal(settings.focusDailyGoalMinutes);
     if (clockOpacityInput) {
       const opacity = clampInt(settings.clockOpacityPercent, 100, 20, 100);
       clockOpacityInput.value = String(opacity);
       if (clockOpacityValue) clockOpacityValue.textContent = `${opacity}%`;
     }
-    if (focusTaskInput) focusTaskInput.value = typeof settings.pendingTaskName === "string"
-      ? settings.pendingTaskName.slice(0, 60)
-      : "";
-    renderRecentTasks(settings.focusRecords);
-    renderFocusRecords(settings.focusRecords);
     if (clockDisplayModeInput) clockDisplayModeInput.value = normalizeWidgetDisplayMode(settings.clockDisplayMode);
     if (focusDisplayModeInput) focusDisplayModeInput.value = normalizeWidgetDisplayMode(settings.focusDisplayMode);
     if (clockEnabledInput) clockEnabledInput.checked = settings.clockEnabled !== false;
@@ -634,6 +754,8 @@
     if (focusSoundInput) focusSoundInput.checked = settings.focusSoundEnabled === true;
     if (focusPetReactionsInput) focusPetReactionsInput.checked = settings.focusPetReactionsEnabled !== false;
     if (focusConfirmInterruptInput) focusConfirmInterruptInput.checked = settings.focusConfirmInterrupt !== false;
+    if (focusAutoBreaksInput) focusAutoBreaksInput.checked = settings.focusAutoStartBreaks === true;
+    if (focusAutoFocusInput) focusAutoFocusInput.checked = settings.focusAutoStartFocus === true;
     if (petClickThroughInput) petClickThroughInput.checked = settings.petClickThroughEnabled === true;
     if (musicStatusClickThroughInput) musicStatusClickThroughInput.checked = settings.musicStatusClickThroughEnabled === true;
     if (musicStatusOpacityInput) {

@@ -27,6 +27,16 @@
 
         <div class="settings-window__content">
           <section id="settings-panel-appearance" class="settings-window__panel is-active" data-panel="appearance" role="tabpanel" aria-labelledby="settings-tab-appearance">
+            <section class="settings-group" aria-labelledby="pet-library-title">
+              <div class="pet-library__header">
+                <h2 id="pet-library-title">宠物库</h2>
+                <button id="pet-library-import" class="pet-library__import" type="button">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+                  导入 PNG
+                </button>
+              </div>
+              <div id="pet-library-list" class="pet-library__list" role="group" aria-label="可选宠物"></div>
+            </section>
             <div class="settings-group">
               <h2>桌宠外观</h2>
               <div class="settings-row">
@@ -102,9 +112,11 @@
           </section>
 
           <section id="settings-panel-focus" class="settings-window__panel" data-panel="focus" role="tabpanel" aria-labelledby="settings-tab-focus" hidden>
-            <div class="settings-group">
-              <h2>当前任务</h2>
-              <div class="settings-row"><label class="settings-window__label" for="settings-focus-task">任务名称</label><input id="settings-focus-task" type="text" maxlength="60" placeholder="例如：完成播放器状态统一" /><p class="settings-window__help">开始专注时使用此名称。</p><div id="settings-focus-recent-tasks" class="settings-window__recent-tasks" aria-label="最近任务"></div></div>
+            <div class="settings-group settings-group--focus-launcher">
+              <div class="settings-window__focus-launcher">
+                <div><h2>专注中心</h2><p class="settings-window__help">管理任务、查看统计与专注记录。</p></div>
+                <button id="settings-open-focus-center" class="settings-window__primary" type="button">打开专注中心</button>
+              </div>
             </div>
             <div class="settings-group">
               <h2>番茄周期</h2>
@@ -114,7 +126,24 @@
                 <label><span>长休息</span><input id="settings-long-break-min" type="number" min="1" max="120" /><small>分钟</small></label>
                 <label><span>长休息前</span><input id="settings-focus-rounds" type="number" min="1" max="12" /><small>轮</small></label>
               </div>
-              <p class="settings-window__help">每个阶段完成后等待确认，不会自动开始下一阶段。</p>
+              <p class="settings-window__help">默认在每个阶段完成后等待确认，也可以在下方开启自动流转。</p>
+            </div>
+            <div class="settings-group">
+              <h2>每日目标与自动流转</h2>
+              <div class="settings-row settings-row--columns">
+                <label>
+                  <span class="settings-window__label">每日目标</span>
+                  <span class="settings-window__number-with-unit">
+                    <input id="settings-focus-daily-goal" type="number" min="1" max="720" />
+                    <small>分钟</small>
+                  </span>
+                </label>
+              </div>
+              <div class="settings-row settings-row--checks">
+                <label class="settings-window__check"><input id="settings-focus-auto-breaks" type="checkbox" /><span>专注完成后自动开始休息</span></label>
+                <label class="settings-window__check"><input id="settings-focus-auto-focus" type="checkbox" /><span>休息完成后自动开始下一轮</span></label>
+              </div>
+              <p class="settings-window__help">自动流转默认关闭。开启后仍会保留完整记录和桌宠提醒。</p>
             </div>
             <div class="settings-group">
               <h2>提醒与联动</h2>
@@ -124,10 +153,6 @@
                 <label class="settings-window__check"><input id="settings-focus-pet-reactions" type="checkbox" /><span>启用桌宠陪伴反应</span></label>
                 <label class="settings-window__check"><input id="settings-focus-confirm-interrupt" type="checkbox" /><span>提前结束前要求确认</span></label>
               </div>
-            </div>
-            <div class="settings-group">
-              <div class="settings-group__heading"><h2>专注记录</h2><button id="settings-focus-records-clear" type="button">清空</button></div>
-              <div class="settings-row"><ul id="settings-focus-records" class="settings-window__records"></ul></div>
             </div>
           </section>
 
@@ -154,6 +179,12 @@
           </section>
 
           <section id="settings-panel-data" class="settings-window__panel" data-panel="data" role="tabpanel" aria-labelledby="settings-tab-data" hidden>
+            <div class="settings-group">
+              <h2>备份与恢复</h2>
+              <p class="settings-window__help">导出外观设置、专注任务与记录、播放队列与历史。不包含账号凭据、聊天记忆或自定义图片。</p>
+              <div class="settings-row settings-row--action"><strong>备份文件</strong><div class="settings-data-actions"><button id="settings-export-data" type="button">导出</button><button id="settings-restore-data" type="button">恢复…</button></div></div>
+              <div class="settings-row settings-row--action"><strong>完整用户数据</strong><button id="settings-open-data-directory" type="button">打开数据目录</button></div>
+            </div>
             <div class="settings-group settings-group--danger">
               <h2>本地数据</h2>
               <p class="settings-window__help">以下操作无法撤销，只影响本机数据。</p>

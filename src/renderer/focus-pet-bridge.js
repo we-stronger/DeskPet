@@ -64,7 +64,7 @@
 
       if (event.type === "break-started") {
         this.onQuietMode(false);
-        const request = this._requestBehavior("idle", PetBehaviorPriority.Focus, event.type);
+        const request = this._requestBehavior(this._ambientAction(snapshot), PetBehaviorPriority.Focus, event.type);
         this._emitBubble("break-started", snapshot.phase === "long-break"
           ? "长休息开始了，离开屏幕活动一下吧。"
           : "休息一下眼睛和肩膀吧。");
@@ -81,9 +81,15 @@
         );
         if (snapshot.phase === "waiting-for-break") {
           const label = snapshot.suggestedBreakPhase === "long-break" ? "长休息" : "短休息";
-          this._emitBubble("focus-completed", `本轮专注完成，准备好后开始${label}。`, true);
+          const message = event.automaticCommand === "start-break"
+            ? `本轮专注完成，即将开始${label}。`
+            : `本轮专注完成，准备好后开始${label}。`;
+          this._emitBubble("focus-completed", message, true);
         } else {
-          this._emitBubble("break-completed", "休息结束，准备好后再开始下一轮。", true);
+          const message = event.automaticCommand === "start-focus"
+            ? "休息结束，即将开始下一轮。"
+            : "休息结束，准备好后再开始下一轮。";
+          this._emitBubble("break-completed", message, true);
         }
         return request;
       }
@@ -124,7 +130,7 @@
     }
 
     completeAction(token, snapshot = {}) {
-      if (!this.current || this.current.token !== token) return false;
+      if (this.dragging || !this.current || this.current.token !== token) return false;
       this.current = null;
       this._requestAmbient(snapshot, "action-completed");
       return true;
@@ -143,6 +149,9 @@
     }
 
     _requestBehavior(action, priority, reason, force = false) {
+      if (this.dragging && priority !== PetBehaviorPriority.Drag) {
+        return { ignored: true, reason: "dragging" };
+      }
       if (!force && this.current && this.current.priority > priority) {
         return { ignored: true, reason: "higher-priority-active", current: { ...this.current } };
       }

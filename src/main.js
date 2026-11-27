@@ -1,6 +1,9 @@
+require("./main/process-logging").installBrokenPipeGuards();
+
 const {
   app,
   BrowserWindow,
+  dialog,
   ipcMain,
   Menu,
   Notification,
@@ -15,6 +18,8 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { spawn } = require("node:child_process");
 const { pathToFileURL } = require("node:url");
+const { createPetLibrary } = require("./main/pet-library");
+const { createDataBackup, parseDataBackup, summarizeDataBackup, MAX_BACKUP_BYTES } = require("./main/data-backup");
 const {
   defaultPetSettings,
   loadPetSettings,
@@ -24,15 +29,15 @@ const {
 const {
   buildContextMenuTemplate,
   buildTrayMenuTemplate,
+  focusTaskSelectionErrorMessage,
 } = require("./pet-menu-template");
 const { clampPositionToVisibleArea } = require("./window-position");
 const { computeWindowMove } = require("./window-move-policy");
 const { PET_WINDOW_SIZE, enforcePetWindowSize } = require("./window-size-policy");
-const { sendMediaKey, minimizeNeteaseWindows, clickNeteaseSongPagePlayButton } = require("./media-control");
+const { minimizeNeteaseWindows, clickNeteaseSongPagePlayButton } = require("./media-control");
 const { dispatchPlaySong } = require("./play-song-dispatch");
 const {
   musicActionFromCommand,
-  musicFeedbackCommandForAction,
 } = require("./music-command");
 const {
   buildSongOrpheusTargets,
@@ -42,6 +47,7 @@ const {
   buildCloudMusicArgv,
 } = require("./netease-search");
 const { createMusicController } = require("./music/music-controller");
+const { normalizeMusicNavigation } = require("./music/music-navigation");
 const {
   clearHistory,
   loadPlaybackState,
@@ -49,7 +55,18 @@ const {
   normalizePlaybackState,
   removeHistoryEntry,
   savePlaybackState,
+  updatePlaybackResume,
 } = require("./music/music-playback-store");
+const {
+  normalizeMusicHostControl,
+  normalizeMusicLiveState,
+} = require("./music/music-live-state");
+const {
+  createFocusLiveSnapshot,
+  normalizeFocusHostControl,
+  normalizeFocusLiveState,
+} = require("./focus-live-state");
+const { normalizePetVisualState } = require("./pet-visual-state");
 const { createChatMemoryController } = require("./chat/chat-memory-controller");
 const auth = require("./music/netease-auth");
 const { startLoginWindow, sessionCookieString } = require("./music/netease-login-window");
@@ -57,9 +74,25 @@ const { chat: llmChat } = require("./llm-client");
 const { buildNeteaseMediaHeaders } = require("./netease-media-headers");
 const { createNeteaseAudioProxy } = require("./netease-audio-proxy");
 const { buildNeteaseSongPageUrl, buildNeteaseWebPlayScript } = require("./netease-web-player");
-const { createWindowManager } = require("./main/window-manager");
+const {
+  createWindowIntentCoordinator,
+  createWindowManager,
+} = require("./main/window-manager");
 const { createTrayMenuRuntime } = require("./main/menu-runtime");
-const { registerSettingsIpc } = require("./main/ipc/settings-ipc");
+const {
+  createPublicSettingsSnapshot,
+  isLocalRendererSender,
+  isRegisteredWindowSender,
+  registerFocusCenterIpc,
+  registerSettingsIpc,
+} = require("./main/ipc/settings-ipc");
+const { registerTask5RuntimeIpc } = require("./main/ipc/task5-runtime-ipc");
+const { registerPetVisualStateIpc } = require("./main/ipc/pet-visual-state-ipc");
+const { registerMusicQueueIpc } = require("./main/ipc/music-queue-ipc");
+const { createMusicHostControl } = require("./main/music-host-control");
+const { createImmersivePresentation } = require("./main/immersive-presentation");
+const { registerImmersiveWindowIpc } = require("./main/ipc/immersive-window-ipc");
+const { createFocusCenterService, reconcileFocusProgress } = require("./main/focus-center-service");
 const { registerFocusSystem } = require("./main/focus-system");
 // loadEnvConfig is intentionally not wired into packaged builds —
 // end users configure LLM credentials through the in-app settings
@@ -78,12 +111,26 @@ const NETEASE_CANDIDATE_PATHS = [
 
 let petWindow;
 let musicSearchWindow;
+let musicImmersiveWindow;
+let focusImmersiveWindow;
+let focusCenterWindow;
+const focusCenterIntentCoordinator = createWindowIntentCoordinator((intent) => {
+  if (focusCenterWindow && !focusCenterWindow.isDestroyed()) {
+    focusCenterWindow.webContents.send("focus:center:intent", intent);
+  }
+});
 let chatWindow;
 let tray;
 let trayMenuRuntime;
 let focusSystem;
+let focusCenterService;
 let appSettings = { ...defaultPetSettings };
 let musicPlaybackState = normalizePlaybackState();
+let musicLiveState = normalizeMusicLiveState();
+let focusLiveState = normalizeFocusLiveState();
+let petVisualState = normalizePetVisualState();
+let musicImmersiveFocusMode = false;
+const immersivePresentation = createImmersivePresentation({ getPetWindow: () => petWindow });
 let activeLoginWindow = null;
 let nextAudioHostRequestId = 1;
 const pendingAudioHostRequests = new Map();
@@ -91,7 +138,7 @@ let neteaseWebPlayerWindow;
 let chatMemoryController;
 
 // Size of the standalone music-search window. Big enough to show full
-// result rows (title + artist 璺?album + duration + play button) without
+// result rows (title + artist + album + duration + play button) without
 // clipping; resizable so the user can stretch if they want more density.
 const MUSIC_SEARCH_WINDOW_SIZE = Object.freeze({ width: 520, height: 640 });
 const MUSIC_SEARCH_WINDOW_MIN_SIZE = Object.freeze({ width: 360, height: 420 });
@@ -103,7 +150,14 @@ const MUSIC_WINDOW_SIZE = Object.freeze({ width: 720, height: 640 });
 const MUSIC_WINDOW_MIN_SIZE = Object.freeze({ width: 480, height: 480 });
 const CHAT_WINDOW_SIZE = Object.freeze({ width: 480, height: 600 });
 const CHAT_WINDOW_MIN_SIZE = Object.freeze({ width: 360, height: 420 });
-const isSmokeTest = process.argv.includes("--smoke-test");
+const rendererRoot = path.join(__dirname, "renderer");
+const isImmersiveSmokeTest = process.argv.includes("--smoke-immersive");
+const isFocusImmersiveSmokeTest = process.argv.includes("--smoke-focus-immersive");
+const isFocusCenterSmokeTest = process.argv.includes("--smoke-focus-center");
+const isSmokeTest = process.argv.includes("--smoke-test")
+  || isImmersiveSmokeTest
+  || isFocusImmersiveSmokeTest
+  || isFocusCenterSmokeTest;
 let smokeFinished = false;
 const musicController = createMusicController({
   sessionCookieProvider: async () => {
@@ -155,6 +209,26 @@ app.commandLine.appendSwitch("autoplay-policy", "no-user-gesture-required");
 function settingsPath() {
   return path.join(app.getPath("userData"), "deskpet-settings.json");
 }
+const pendingRestorePath = () => path.join(app.getPath("userData"), "deskpet-pending-restore.json");
+
+function applyPendingDataRestore() {
+  if (!fs.existsSync(pendingRestorePath())) return;
+  try {
+    const backup = parseDataBackup(fs.readFileSync(pendingRestorePath()));
+    const inspectedSettings = backup.settings;
+    persistSettings({
+      ...inspectedSettings,
+      llm: appSettings.llm,
+      petSkinId: petLibrary.has(inspectedSettings.petSkinId) ? inspectedSettings.petSkinId : defaultPetSettings.petSkinId,
+    });
+    persistMusicPlaybackState(backup.playback);
+    fs.unlinkSync(pendingRestorePath());
+  } catch (error) {
+    console.warn("[backup] could not restore data", error.code || error.name);
+  }
+}
+
+const petLibrary = createPetLibrary({ directory: path.join(app.getPath("userData"), "pets"), nativeImage });
 
 function musicPlaybackStatePath() {
   return path.join(app.getPath("userData"), "music-playback-state.json");
@@ -267,6 +341,82 @@ function broadcastMusicPlaybackState() {
   }
 }
 
+function broadcastMusicLiveState() {
+  for (const window of BrowserWindow.getAllWindows()) {
+    if (!window.isDestroyed()) {
+      window.webContents.send("music:live-state-changed", musicLiveState);
+    }
+  }
+}
+
+function focusLiveSnapshot() {
+  return createFocusLiveSnapshot(
+    focusLiveState,
+    Boolean(petWindow && !petWindow.isDestroyed()),
+  );
+}
+
+function broadcastFocusLiveState() {
+  const snapshot = focusLiveSnapshot();
+  for (const window of BrowserWindow.getAllWindows()) {
+    if (!window.isDestroyed()) {
+      window.webContents.send("focus:live-state-changed", snapshot);
+    }
+  }
+}
+
+function broadcastPetVisualState() {
+  for (const window of [focusImmersiveWindow, musicImmersiveWindow]) {
+    if (window && !window.isDestroyed()) window.webContents.send("pet:visual-state-changed", petVisualState);
+  }
+}
+
+function sanitizeSideEffectError(value, maxLength = 120) {
+  return String(value || "unknown error")
+    .replace(/https?:\/\/[^\s"'<>]+/gi, "[redacted-url]")
+    .replace(
+      /(["']?authorization["']?\s*[:=]\s*["']?(?:basic|bearer)\s+)[^"',\s}]+/gi,
+      "$1[redacted]",
+    )
+    .replace(
+      /(["']?(?:api\s*[_-]?\s*key|cookie|token|secret|access\s*[_-]?\s*token)["']?\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^\s,;&}]+)/gi,
+      "$1[redacted]",
+    )
+    .slice(0, maxLength);
+}
+
+function logSideEffectError(name, error) {
+  const errorName = sanitizeSideEffectError(error?.name || "Error", 40);
+  const errorMessage = sanitizeSideEffectError(error?.message || "unknown error", 120);
+  console.error(`[side-effect] ${name}: ${errorName}: ${errorMessage}`);
+}
+
+function runSideEffect(name, effect) {
+  try {
+    return effect();
+  } catch (error) {
+    logSideEffectError(name, error);
+    return undefined;
+  }
+}
+
+function broadcastSettings(settings) {
+  const publicSettings = createPublicSettingsSnapshot(settings);
+  for (const window of BrowserWindow.getAllWindows()) {
+    if (!window.isDestroyed()) {
+      runSideEffect("settings-broadcast", () => window.webContents.send("settings:changed", publicSettings));
+    }
+  }
+}
+
+function broadcastFocusWorkspace(workspace) {
+  for (const window of BrowserWindow.getAllWindows()) {
+    if (!window.isDestroyed()) {
+      runSideEffect("focus-workspace-broadcast", () => window.webContents.send("focus:workspace-changed", workspace));
+    }
+  }
+}
+
 function broadcastMusicAuthState() {
   const state = musicController.getSessionStatus();
   for (const window of BrowserWindow.getAllWindows()) {
@@ -282,18 +432,55 @@ function persistMusicPlaybackState(nextState) {
   return musicPlaybackState;
 }
 
+let lastMusicResumeSave = 0;
+function saveMusicResume() {
+  try {
+    savePlaybackState(musicPlaybackStatePath(), musicPlaybackState);
+    lastMusicResumeSave = Date.now();
+  } catch (error) {
+    console.warn("[music:resume] save failed", error.code || error.name);
+  }
+}
+
 function persistSettings(nextSettings = appSettings) {
   appSettings = savePetSettings(settingsPath(), nextSettings);
   return appSettings;
 }
+
+focusCenterService = createFocusCenterService({
+  getSettings: () => appSettings,
+  getLiveState: () => focusLiveState,
+  persistSettings: (settings) => persistSettings(settings),
+  normalizeSettings: normalizePetSettings,
+  notifySettingsChanged: (finalSettings, { syncPet = true } = {}) => {
+    appSettings = finalSettings;
+    runSideEffect("settings-broadcast", () => broadcastSettings(finalSettings));
+    runSideEffect("focus-workspace-broadcast", () => broadcastFocusWorkspace(focusCenterService.snapshot()));
+    if (syncPet) runSideEffect("pet-settings-sync", () => sendSettingsToPet());
+    runSideEffect("tray-refresh", () => refreshTrayMenu());
+  },
+});
 
 function sendPetCommand(command) {
   if (command === "show") {
     showPetWindow();
     return;
   }
+  if (command === "hide") {
+    if (tray) immersivePresentation.hideDesktop();
+    return;
+  }
+  if (command === "reset-position") {
+    resetPetPosition();
+    return;
+  }
 
   if (command === "restore-defaults") {
+    const confirmed = dialog.showMessageBoxSync({
+      type: "warning", buttons: ["取消", "恢复默认"], cancelId: 0, defaultId: 0,
+      title: "恢复默认设置", message: "恢复默认会清除本地专注任务、记录和 AI 配置。",
+    }) === 1;
+    if (!confirmed) return;
     appSettings = { ...defaultPetSettings };
     if (petWindow && !petWindow.isDestroyed()) {
       petWindow.center();
@@ -342,13 +529,51 @@ function sendPetCommand(command) {
     return;
   }
 
+  if (command === "focus:open-center") {
+    openFocusCenterWindow();
+    return;
+  }
+
+  if (command === "focus:create-task") {
+    openFocusCenterWindow({ quickAdd: true });
+    return;
+  }
+
+  if (command.startsWith("focus:select-task:")) {
+    let taskId = "";
+    try {
+      taskId = decodeURIComponent(command.slice("focus:select-task:".length));
+    } catch (_error) {
+      return;
+    }
+    const result = focusCenterService.execute({ action: "select", taskId });
+    const feedback = result && result.success === false
+      ? focusTaskSelectionErrorMessage(result.error)
+      : "";
+    if (feedback) {
+      refreshTrayMenu();
+      sendPetFeedback(`chat-reply-bubble:${encodeURIComponent(feedback)}`);
+    }
+    return;
+  }
+
+  if (command === "focus:open-immersive") {
+    openFocusImmersiveWindow();
+    return;
+  }
+
+  if (command === "focus:open-music-immersive") {
+    openMusicImmersiveWindow({ focusMode: true });
+    return;
+  }
+
   if (command === "chat:open") {
     openChatWindow();
     return;
   }
 
-  if (command === "settings" || command === "settings:open" || command === "settings:open-records") {
-    openSettingsWindow();
+  if (["settings", "settings:open", "settings:open-records", "settings:open-pets"].includes(command)) {
+    openSettingsWindow({ pets: command === "settings:open-pets" });
     return;
   }
 
@@ -361,14 +586,31 @@ function sendPetFeedback(command) {
   }
 }
 
+const musicHostControl = createMusicHostControl({ getPetWindow: () => petWindow, normalizeControl: normalizeMusicHostControl });
+function sendMusicHostControl(payload = {}) { return musicHostControl.send(payload); }
+
+function sendFocusHostControl(payload = {}) {
+  const control = normalizeFocusHostControl(payload);
+  if (!control) return { success: false, error: "invalid-control" };
+  if (!petWindow || petWindow.isDestroyed()) {
+    return { success: false, error: "no-pet-window" };
+  }
+  if (control.action === "start" && !appSettings.focusTasks.some(
+    task => task.id === appSettings.currentFocusTaskId && !task.completed,
+  )) {
+    return { success: false, error: "focus-task-required" };
+  }
+  petWindow.webContents.send(
+    "pet:command",
+    `focus:host-control:${encodeURIComponent(JSON.stringify(control))}`,
+  );
+  return { success: true, control };
+}
+
 function sendSettingsToPet() {
   sendPetCommand(`settings:${encodeURIComponent(JSON.stringify(appSettings))}`);
 }
 
-// NOTE: this drives the OS-level media session, not NetEase specifically.
-// If Spotify, a browser tab, or another player currently owns the session,
-// the media key may be routed to that player instead. The renderer surfaces
-// this limitation in the mood-bubble feedback.
 function sendMusicPanelCommand(view) {
   if (petWindow && !petWindow.isDestroyed()) {
     petWindow.webContents.send("pet:command", view ? `music:open-panel:${view}` : "music:open-panel");
@@ -376,12 +618,20 @@ function sendMusicPanelCommand(view) {
 }
 
 function handleMusicCommand(command) {
+  if (command === "music:open-immersive") {
+    openMusicImmersiveWindow();
+    return;
+  }
   if (command === "music:open-search" || command === "settings:open-search") {
     openMusicWindow();
     return;
   }
   if (command === "music:open-playlists") {
-    openMusicWindow();
+    openMusicWindow({ view: "playlists" });
+    return;
+  }
+  if (command === "music:open-queue") {
+    openMusicWindow({ view: "queue" });
     return;
   }
   if (command === "music:open-panel" || command === "music:open-window") {
@@ -401,7 +651,7 @@ function handleMusicCommand(command) {
     return;
   }
 
-  if (command === "music:listen") {
+  if (["music:listen", "music:preview-animation", "music:toggle-lyrics"].includes(command)) {
     petWindow?.webContents.send("pet:command", command);
     return;
   }
@@ -410,9 +660,7 @@ function handleMusicCommand(command) {
   if (!action) {
     return;
   }
-  sendMediaKey(action)
-    .then(() => sendPetFeedback(musicFeedbackCommandForAction(action)))
-    .catch(() => sendPetFeedback("music:feedback:failed"));
+  sendMusicHostControl({ action });
 }
 
 function findNetEaseExecutable() {
@@ -429,13 +677,13 @@ function minimizeNeteaseBestEffort() {
 }
 
 // Open NetEase with a specific orpheus:// URL, trying multiple strategies:
-// 1) shell.openExternal 閳?relies on the registered URI scheme. Resolves
+// 1) shell.openExternal relies on the registered URI scheme. Resolves
 //    without error even when no visible app launches (Windows is sloppy
 //    about reporting success), so we don't trust it alone.
 // 2) spawn cloudmusic.exe with the URL as its first argv. NetEase accepts
 //    URLs as command-line args and routes them internally; this works
 //    even when the URI scheme isn't registered.
-// 3) shell.openPath on the bare exe (no URL) 閳?last resort so the app at
+// 3) shell.openPath on the bare exe (no URL) is the last resort so the app at
 //    least appears on screen.
 // Returns { success, method } describing which path worked.
 async function openNeteaseWithUrl(url, { allowBareExe = true, silent = false } = {}) {
@@ -497,7 +745,7 @@ async function openNeteaseWithUrl(url, { allowBareExe = true, silent = false } =
       new Promise((_, reject) => setTimeout(() => reject(new Error("openExternal timed out")), 2000)),
     ]);
     // Mark that the scheme opened without throwing, but don't return
-    // immediately 閳?we still attempt the exe-based launch if possible.
+    // immediately; we still attempt the exe-based launch if possible.
     var schemeOpened = true;
   } catch (_error) {
     // fall through
@@ -610,6 +858,7 @@ async function openSearchInNeteaseCloudMusic(query) {
 
 
 function showPetWindow() {
+  immersivePresentation.showDesktop();
   if (!petWindow || petWindow.isDestroyed()) {
     createPetWindow();
     return;
@@ -649,6 +898,8 @@ function refreshTrayMenu() {
         longBreakDurationMinutes: state.longBreakDurationMinutes,
         focusRoundsBeforeLongBreak: state.focusRoundsBeforeLongBreak,
         pendingTaskName: state.pendingTaskName,
+        focusTasks: state.focusTasks,
+        currentFocusTaskId: state.currentFocusTaskId,
         focusRecords: state.focusRecords,
         focusSession: state.focusSession,
         quit: () => app.quit(),
@@ -673,6 +924,7 @@ function createTray() {
   const icon = nativeImage.createFromPath(iconPath);
   tray = new Tray(icon.isEmpty() ? nativeImage.createEmpty() : icon.resize({ width: 16, height: 16 }));
   tray.setToolTip("Desk Pet");
+  tray.on("double-click", showPetWindow);
   refreshTrayMenu();
 }
 
@@ -711,6 +963,7 @@ function createPetWindow() {
   });
 
   petWindow.setAlwaysOnTop(true, "screen-saver");
+  immersivePresentation.watchPet(petWindow);
   if (!isSmokeTest && process.env.DESKPET_DEVTOOLS === "1") {
     petWindow.webContents.openDevTools({ mode: "detach" });
   }
@@ -741,7 +994,45 @@ function createPetWindow() {
     petWindow.webContents.once("did-finish-load", () => {
       logSmoke("renderer loaded");
       clearTimeout(smokeTimeout);
-      setTimeout(() => finishSmokeTest(0), 250);
+      if (!isImmersiveSmokeTest && !isFocusImmersiveSmokeTest && !isFocusCenterSmokeTest) {
+        setTimeout(() => finishSmokeTest(0), 250);
+        return;
+      }
+      if (isFocusCenterSmokeTest) {
+        const focusCenter = openFocusCenterWindow();
+        const focusCenterTimeout = setTimeout(() => {
+          logSmoke("timed out waiting for focus center renderer load", focusCenter.webContents.getURL());
+          finishSmokeTest(1);
+        }, 8000);
+        focusCenter.webContents.once("did-finish-load", () => {
+          logSmoke("focus center renderer loaded");
+          clearTimeout(focusCenterTimeout);
+          setTimeout(() => finishSmokeTest(0), 250);
+        });
+        focusCenter.webContents.once("did-fail-load", (_event, errorCode, errorDescription) => {
+          logSmoke("focus center renderer failed to load", `${errorCode} ${errorDescription}`);
+          clearTimeout(focusCenterTimeout);
+          finishSmokeTest(1);
+        });
+        return;
+      }
+      const immersiveWindow = isFocusImmersiveSmokeTest
+        ? openFocusImmersiveWindow()
+        : openMusicImmersiveWindow();
+      const immersiveTimeout = setTimeout(() => {
+        logSmoke("timed out waiting for immersive renderer load", immersiveWindow.webContents.getURL());
+        finishSmokeTest(1);
+      }, 8000);
+      immersiveWindow.webContents.once("did-finish-load", () => {
+        logSmoke("immersive renderer loaded");
+        clearTimeout(immersiveTimeout);
+        setTimeout(() => finishSmokeTest(0), 250);
+      });
+      immersiveWindow.webContents.once("did-fail-load", (_event, errorCode, errorDescription) => {
+        logSmoke("immersive renderer failed to load", `${errorCode} ${errorDescription}`);
+        clearTimeout(immersiveTimeout);
+        finishSmokeTest(1);
+      });
     });
     petWindow.webContents.once("did-fail-load", (_event, errorCode, errorDescription) => {
       logSmoke("renderer failed to load", `${errorCode} ${errorDescription}`);
@@ -757,15 +1048,18 @@ function createPetWindow() {
     finishSmokeTest(1);
   });
 
+  const createdPetWindow = petWindow;
   petWindow.on("closed", () => {
+    if (petWindow !== createdPetWindow) return;
     petWindow = undefined;
+    broadcastFocusLiveState();
   });
 }
 
 const auxiliaryWindowManager = createWindowManager({
   BrowserWindow,
   resolveUrl: (rendererPath) => pathToFileURL(rendererPath).toString(),
-  onLoadError: (name, error) => logSmoke(`${name} loadURL rejected`, error.message),
+  onLoadError: (name, error) => logSideEffectError(`${name}-window-load`, error),
 });
 
 function openMusicSearchWindow() {
@@ -796,8 +1090,10 @@ function openMusicSearchWindow() {
 }
 
 let musicWindow;
-function openMusicWindow() {
-  return auxiliaryWindowManager.open({
+function openMusicWindow(options = {}) {
+  const intent = normalizeMusicNavigation(options);
+  const wasOpen = musicWindow && !musicWindow.isDestroyed();
+  const window = auxiliaryWindowManager.open({
     name: "music",
     get: () => musicWindow,
     set: (window) => { musicWindow = window; },
@@ -821,11 +1117,189 @@ function openMusicWindow() {
     },
     rendererPath: path.join(__dirname, "renderer", "music.html"),
   });
+  const navigate = () => {
+    if (!window.isDestroyed()) window.webContents.send("music:navigate", intent);
+  };
+  if (!wasOpen || window.webContents.isLoadingMainFrame()) window.webContents.once("did-finish-load", navigate);
+  else navigate();
+  return window;
 }
 
-ipcMain.handle("music:open-window", () => {
-  openMusicWindow();
+function openMusicImmersiveWindow(options = {}) {
+  musicImmersiveFocusMode = options.focusMode === true;
+  const window = auxiliaryWindowManager.open({
+    name: "music-immersive",
+    get: () => musicImmersiveWindow,
+    set: (window) => { musicImmersiveWindow = window; },
+    windowOptions: {
+      width: 1280,
+      height: 820,
+      minWidth: 720,
+      minHeight: 560,
+      title: "音乐与专注 · DeskPet",
+      resizable: true,
+      maximizable: true,
+      minimizable: true,
+      fullscreen: false,
+      fullscreenable: true,
+      frame: true,
+      autoHideMenuBar: true,
+      backgroundColor: "#101316",
+      show: false,
+      webPreferences: {
+        preload: path.join(__dirname, "preload.js"),
+        contextIsolation: true,
+        nodeIntegration: false,
+      },
+    },
+    showOnReady: !isSmokeTest,
+    maximizeOnReady: true,
+    rendererPath: path.join(__dirname, "renderer", "music-immersive.html"),
+  });
+  immersivePresentation.watch(window);
+  const publishMode = () => {
+    if (!window.isDestroyed()) {
+      window.webContents.send("music:immersive-mode-changed", {
+        focusMode: musicImmersiveFocusMode,
+      });
+    }
+  };
+  if (window.webContents.isLoadingMainFrame?.()) window.webContents.once("did-finish-load", publishMode);
+  else publishMode();
+  return window;
+}
+
+function openFocusImmersiveWindow() {
+  const window = auxiliaryWindowManager.open({
+    name: "focus-immersive",
+    get: () => focusImmersiveWindow,
+    set: (window) => { focusImmersiveWindow = window; },
+    windowOptions: {
+      width: 1280,
+      height: 820,
+      minWidth: 720,
+      minHeight: 560,
+      title: "专注计时 · DeskPet",
+      resizable: true,
+      maximizable: true,
+      minimizable: true,
+      fullscreen: false,
+      fullscreenable: true,
+      frame: true,
+      autoHideMenuBar: true,
+      backgroundColor: "#101716",
+      show: false,
+      webPreferences: {
+        preload: path.join(__dirname, "preload.js"),
+        contextIsolation: true,
+        nodeIntegration: false,
+      },
+    },
+    showOnReady: !isSmokeTest,
+    maximizeOnReady: true,
+    rendererPath: path.join(__dirname, "renderer", "focus-immersive.html"),
+  });
+  return immersivePresentation.watch(window);
+}
+
+function openFocusCenterWindow(options = {}) {
+  const wasOpen = focusCenterWindow && !focusCenterWindow.isDestroyed();
+  if (!wasOpen) focusCenterIntentCoordinator.reset();
+  const window = auxiliaryWindowManager.open({
+    name: "focus-center",
+    get: () => focusCenterWindow,
+    set: (nextWindow) => { focusCenterWindow = nextWindow; },
+    windowOptions: {
+      width: 900,
+      height: 680,
+      minWidth: 720,
+      minHeight: 560,
+      resizable: true,
+      minimizable: true,
+      maximizable: true,
+      fullscreenable: false,
+      title: "专注中心 · DeskPet",
+      backgroundColor: "#eef3f0",
+      show: false,
+      webPreferences: {
+        preload: path.join(__dirname, "preload.js"),
+        contextIsolation: true,
+        nodeIntegration: false,
+      },
+    },
+    showOnReady: !isFocusCenterSmokeTest,
+    rendererPath: path.join(__dirname, "renderer", "focus-center.html"),
+    onClosed: () => focusCenterIntentCoordinator.reset(),
+    onLoadError: () => focusCenterIntentCoordinator.reset(),
+  });
+  focusCenterIntentCoordinator.queue({ quickAdd: options.quickAdd === true });
+  if (!wasOpen) {
+    window.webContents.once("did-finish-load", () => focusCenterIntentCoordinator.markLoaded());
+  }
+  return window;
+}
+
+ipcMain.handle("music:open-window", (_event, options = {}) => {
+  openMusicWindow(options);
   return { success: true };
+});
+
+registerTask5RuntimeIpc({
+  ipcMain,
+  isLocalRendererSender: (event) => isLocalRendererSender(event, rendererRoot),
+  isAllowedFocusHostSender: (event) => isRegisteredWindowSender(event, [
+    petWindow,
+    focusCenterWindow,
+    focusImmersiveWindow,
+    musicImmersiveWindow,
+  ]),
+  isAllowedFocusImmersiveSender: (event) => isRegisteredWindowSender(event, [
+    petWindow,
+    focusCenterWindow,
+  ]),
+  isAllowedMusicImmersiveSender: (event) => isRegisteredWindowSender(event, [
+    petWindow,
+    musicWindow,
+    musicSearchWindow,
+    focusCenterWindow,
+    focusImmersiveWindow,
+  ]),
+  sendFocusHostControl,
+  openFocusImmersive: openFocusImmersiveWindow,
+  openMusicImmersive: openMusicImmersiveWindow,
+});
+
+registerPetVisualStateIpc({
+  ipcMain,
+  isPetSender: (event) => isLocalRendererSender(event, rendererRoot)
+    && isRegisteredWindowSender(event, [petWindow]),
+  isConsumerSender: (event) => isLocalRendererSender(event, rendererRoot)
+    && isRegisteredWindowSender(event, [focusImmersiveWindow, musicImmersiveWindow]),
+  getState: () => petVisualState,
+  setState: (payload) => {
+    petVisualState = normalizePetVisualState(payload);
+    broadcastPetVisualState();
+    return petVisualState;
+  },
+});
+
+registerImmersiveWindowIpc({
+  ipcMain,
+  getWindow: (event) => BrowserWindow.fromWebContents(event.sender),
+  isAllowedSender: (event) => isLocalRendererSender(event, rendererRoot)
+    && isRegisteredWindowSender(event, [focusImmersiveWindow, musicImmersiveWindow]),
+});
+
+ipcMain.handle("music:immersive-mode:get", () => ({ focusMode: musicImmersiveFocusMode }));
+
+ipcMain.handle("music:immersive-mode:set", (_event, options = {}) => {
+  musicImmersiveFocusMode = options.focusMode === true;
+  if (musicImmersiveWindow && !musicImmersiveWindow.isDestroyed()) {
+    musicImmersiveWindow.webContents.send("music:immersive-mode-changed", {
+      focusMode: musicImmersiveFocusMode,
+    });
+  }
+  return { success: true, focusMode: musicImmersiveFocusMode };
 });
 
 ipcMain.handle("music:control", async (_event, { action } = {}) => {
@@ -833,14 +1307,7 @@ ipcMain.handle("music:control", async (_event, { action } = {}) => {
   if (!normalized) {
     return { success: false, error: "invalid-action" };
   }
-  try {
-    await sendMediaKey(normalized);
-    sendPetFeedback(musicFeedbackCommandForAction(normalized));
-    return { success: true, action: normalized };
-  } catch (_error) {
-    sendPetFeedback("music:feedback:failed");
-    return { success: false, error: "control-failed", action: normalized };
-  }
+  return sendMusicHostControl({ action: normalized });
 });
 
 function openChatWindow() {
@@ -857,7 +1324,7 @@ function openChatWindow() {
     minimizable: true,
     maximizable: true,
     fullscreenable: false,
-    title: "閸滃本鍨滈懕濠呬喊 璺?Desk Pet",
+    title: "桌宠聊天 · DeskPet",
     backgroundColor: "#f7f9fc",
     show: false,
     webPreferences: {
@@ -871,8 +1338,118 @@ function openChatWindow() {
 }
 
 let settingsWindow;
-function openSettingsWindow() {
-  return auxiliaryWindowManager.open({
+let importingPet = false;
+const isPetLibraryEditor = (event) => isLocalRendererSender(event, rendererRoot)
+  && isRegisteredWindowSender(event, [settingsWindow]);
+let inspectedBackup = null;
+let backupDialogOpen = false;
+
+ipcMain.handle("data:open-directory", async event => {
+  if (!isPetLibraryEditor(event)) return { success: false };
+  try { return { success: !await shell.openPath(app.getPath("userData")) }; } catch { return { success: false }; }
+});
+ipcMain.handle("data:export", async event => {
+  if (!isPetLibraryEditor(event) || backupDialogOpen) return { success: false, error: "busy" };
+  backupDialogOpen = true;
+  try {
+    const selected = await dialog.showSaveDialog(settingsWindow, {
+      title: "导出 DeskPet 备份", defaultPath: "DeskPet-backup.json", filters: [{ name: "DeskPet 备份", extensions: ["json"] }],
+    });
+    if (selected.canceled || !selected.filePath) return { success: false, error: "cancelled" };
+    const data = JSON.stringify(createDataBackup(appSettings, musicPlaybackState), null, 2);
+    if (Buffer.byteLength(data) > MAX_BACKUP_BYTES) return { success: false, error: "backup-too-large" };
+    await fs.promises.writeFile(selected.filePath, data, "utf8");
+    return { success: true };
+  } catch {
+    return { success: false, error: "export-failed" };
+  } finally { backupDialogOpen = false; }
+});
+ipcMain.handle("data:preview-restore", async event => {
+  if (!isPetLibraryEditor(event) || backupDialogOpen) return { success: false, error: "busy" };
+  inspectedBackup = null;
+  backupDialogOpen = true;
+  try {
+    const selected = await dialog.showOpenDialog(settingsWindow, {
+      title: "选择 DeskPet 备份", properties: ["openFile"], filters: [{ name: "DeskPet 备份", extensions: ["json"] }],
+    });
+    if (selected.canceled || !selected.filePaths[0]) return { success: false, error: "cancelled" };
+    const file = selected.filePaths[0];
+    const info = await fs.promises.stat(file);
+    if (!info.isFile() || info.size > MAX_BACKUP_BYTES) return { success: false, error: "invalid-backup" };
+    inspectedBackup = { sender: event.sender, backup: parseDataBackup(await fs.promises.readFile(file)) };
+    return { success: true, summary: summarizeDataBackup(inspectedBackup.backup) };
+  } catch {
+    return { success: false, error: "invalid-backup" };
+  } finally { backupDialogOpen = false; }
+});
+ipcMain.handle("data:apply-restore", event => {
+  if (!isPetLibraryEditor(event) || inspectedBackup?.sender !== event.sender) return { success: false, error: "no-preview" };
+  if (musicLiveState.playing || (focusLiveState.phase && focusLiveState.phase !== "idle")) {
+    return { success: false, error: "active-session" };
+  }
+  try {
+    fs.writeFileSync(pendingRestorePath(), JSON.stringify(inspectedBackup.backup), { flag: "wx" });
+    inspectedBackup = null;
+    setImmediate(() => { app.relaunch(); app.quit(); });
+    return { success: true };
+  } catch {
+    return { success: false, error: "restore-failed" };
+  }
+});
+
+function selectPetSkin(id) {
+  if (!petLibrary.has(id)) return { success: false, error: "pet-not-found" };
+  const saved = persistSettings({ ...appSettings, petSkinId: id });
+  broadcastSettings(saved);
+  return { success: true, selectedId: saved.petSkinId };
+}
+
+ipcMain.handle("pets:list", (event) => {
+  if (!isPetLibraryEditor(event)) return { success: false, error: "invalid-sender" };
+  try {
+    return { success: true, pets: petLibrary.list(), selectedId: appSettings.petSkinId };
+  } catch {
+    return { success: false, error: "library-unavailable" };
+  }
+});
+ipcMain.handle("pets:select", (event, id) => {
+  if (!isPetLibraryEditor(event)) return { success: false, error: "invalid-sender" };
+  try { return selectPetSkin(id); } catch { return { success: false, error: "save-failed" }; }
+});
+ipcMain.handle("pets:image", (event, id) => {
+  if (!isLocalRendererSender(event, rendererRoot)
+    || !isRegisteredWindowSender(event, [settingsWindow, petWindow, focusImmersiveWindow, musicImmersiveWindow])) return null;
+  try { return petLibrary.imageData(id); } catch { return null; }
+});
+ipcMain.handle("pets:import", async (event) => {
+  if (!isPetLibraryEditor(event)) return { success: false, error: "invalid-sender" };
+  if (importingPet) return { success: false, error: "busy" };
+  importingPet = true;
+  try {
+    const selection = await dialog.showOpenDialog(settingsWindow, {
+      title: "导入桌宠图片", properties: ["openFile"], filters: [{ name: "PNG", extensions: ["png"] }],
+    });
+    if (selection.canceled || !selection.filePaths[0]) return { success: false, error: "cancelled" };
+    const result = await petLibrary.importPng(selection.filePaths[0]);
+    return result.success ? selectPetSkin(result.id) : result;
+  } catch {
+    return { success: false, error: "import-failed" };
+  } finally {
+    importingPet = false;
+  }
+});
+ipcMain.handle("pets:remove", (event, id) => {
+  if (!isPetLibraryEditor(event)) return { success: false, error: "invalid-sender" };
+  try {
+    if (!petLibrary.remove(id)) return { success: false, error: "pet-not-found" };
+    return appSettings.petSkinId === id ? selectPetSkin(defaultPetSettings.petSkinId) : { success: true };
+  } catch {
+    return { success: false, error: "remove-failed" };
+  }
+});
+
+function openSettingsWindow({ ai = false, pets = false } = {}) {
+  const window = auxiliaryWindowManager.open({
     name: "settings",
     get: () => settingsWindow,
     set: (window) => { settingsWindow = window; },
@@ -895,7 +1472,29 @@ function openSettingsWindow() {
     },
     rendererPath: path.join(__dirname, "renderer", "settings.html"),
   });
+  if (ai || pets) {
+    const selectAi = () => { if (!window.isDestroyed()) window.webContents.send(ai ? "settings:show-ai" : "settings:show-pets"); };
+    if (window.webContents.isLoadingMainFrame() || !window.webContents.getURL()) {
+      window.webContents.once("did-finish-load", selectAi);
+    } else selectAi();
+  }
+  return window;
 }
+
+function isChatSurface(event) {
+  return isLocalRendererSender(event, rendererRoot)
+    && isRegisteredWindowSender(event, [chatWindow, focusImmersiveWindow, musicImmersiveWindow]);
+}
+
+ipcMain.handle("chat:ai-status", event => isChatSurface(event)
+  ? { success: true, configured: Boolean(currentLlmSettings().apiKey) }
+  : { success: false, error: "invalid-sender" });
+
+ipcMain.handle("settings:open-ai", event => {
+  if (!isChatSurface(event)) return { success: false, error: "invalid-sender" };
+  openSettingsWindow({ ai: true });
+  return { success: true };
+});
 
 async function openNeteaseWebPlayer(id) {
   if (id === undefined || id === null || id === "") {
@@ -1004,8 +1603,10 @@ function installNeteaseMediaHeaderPatch(sess = session.defaultSession) {
 app.whenReady().then(() => {
   Menu.setApplicationMenu(null);
   installNeteaseMediaHeaderPatch();
-  appSettings = loadPetSettings(settingsPath());
+  appSettings = reconcileFocusProgress(loadPetSettings(settingsPath()));
+  if (!petLibrary.has(appSettings.petSkinId)) appSettings.petSkinId = defaultPetSettings.petSkinId;
   musicPlaybackState = loadPlaybackState(musicPlaybackStatePath());
+  applyPendingDataRestore();
   createPetWindow();
   createTray();
   focusSystem = registerFocusSystem({
@@ -1028,12 +1629,30 @@ app.on("window-all-closed", () => {
   }
 });
 
+let petPositionSaveTimer = null;
+function flushPetPosition() {
+  if (!petPositionSaveTimer) return;
+  clearTimeout(petPositionSaveTimer);
+  petPositionSaveTimer = null;
+  try { persistSettings(appSettings); }
+  catch (error) { console.warn("[pet:position]", error.code || error.name); }
+}
+
+app.on("before-quit", () => {
+  flushPetPosition();
+  immersivePresentation.dispose({ restore: false });
+});
+app.on("before-quit", () => {
+  if (musicPlaybackState.resume) saveMusicResume();
+});
+
 app.on("will-quit", () => {
+  musicHostControl.dispose();
   focusSystem?.destroy();
   neteaseAudioProxy.close();
 });
 
-ipcMain.handle("window:move-by", (_event, { dx, dy }) => {
+ipcMain.handle("window:move-by", (_event, { dx, dy, walk } = {}) => {
   if (!petWindow || petWindow.isDestroyed()) {
     return;
   }
@@ -1044,11 +1663,16 @@ ipcMain.handle("window:move-by", (_event, { dx, dy }) => {
     delta: { dx, dy },
     displays: screen.getAllDisplays(),
     windowSize: PET_WINDOW_SIZE,
+    walk,
   });
   petWindow.setPosition(moveResult.position.x, moveResult.position.y, false);
   enforcePetWindowSize(petWindow);
   const [nextX, nextY] = petWindow.getPosition();
-  appSettings = persistSettings({ ...appSettings, position: { x: nextX, y: nextY } });
+  if (nextX !== x || nextY !== y) {
+    appSettings = { ...appSettings, position: { x: nextX, y: nextY } };
+    clearTimeout(petPositionSaveTimer);
+    petPositionSaveTimer = setTimeout(flushPetPosition, 250);
+  }
   return {
     ...moveResult,
     position: { x: nextX, y: nextY },
@@ -1064,9 +1688,40 @@ registerSettingsIpc({
   getSettings: () => appSettings,
   persistSettings: (settings) => persistSettings(settings),
   normalizeSettings: normalizePetSettings,
+  broadcastSettings,
   refreshTray: refreshTrayMenu,
   sendSettingsToPet,
   getPetWindow: () => petWindow,
+  rendererRoot: path.join(__dirname, "renderer"),
+  isAllowedSettingsSender: (event) => isRegisteredWindowSender(event, [
+    petWindow,
+    settingsWindow,
+    focusImmersiveWindow,
+    musicImmersiveWindow,
+  ]),
+  isRestrictedSettingsSender: (event) => isRegisteredWindowSender(event, [
+    focusImmersiveWindow,
+    musicImmersiveWindow,
+  ]),
+  onSideEffectError: (name, error) => logSideEffectError(`settings-${name}`, error),
+});
+
+registerFocusCenterIpc({
+  ipcMain,
+  service: focusCenterService,
+  rendererRoot: path.join(__dirname, "renderer"),
+  isAllowedSender: (event) => isRegisteredWindowSender(event, [
+    petWindow,
+    settingsWindow,
+    musicWindow,
+    musicSearchWindow,
+    musicImmersiveWindow,
+    focusImmersiveWindow,
+    focusCenterWindow,
+    chatWindow,
+  ]),
+  isProgressSender: (event) => isRegisteredWindowSender(event, [petWindow]),
+  openFocusCenter: openFocusCenterWindow,
 });
 
 ipcMain.handle("pet:set-shape", (_event, { rect } = {}) => {
@@ -1093,8 +1748,17 @@ ipcMain.handle("pet:set-mouse-events-ignored", (_event, { ignored } = {}) => {
   return { success: true, ignored: ignored === true };
 });
 
-ipcMain.handle("window:close", () => {
+ipcMain.handle("window:close", (event) => {
+  const senderWindow = BrowserWindow.fromWebContents(event.sender);
+  if (!senderWindow) {
+    return { success: false, error: "unknown-window" };
+  }
+  if (senderWindow !== petWindow && !senderWindow.isDestroyed()) {
+    senderWindow.close();
+    return { success: true, closed: "window" };
+  }
   app.quit();
+  return { success: true, closed: "application" };
 });
 
 ipcMain.handle("music:search", async (_event, payload = {}) => musicController.searchMusic(payload));
@@ -1148,6 +1812,12 @@ ipcMain.handle("music:play-audio-url", async (_event, payload = {}) => {
     songId: payload.songId == null ? "" : String(payload.songId),
     title: typeof payload.title === "string" ? payload.title.slice(0, 80) : "",
     artist: typeof payload.artist === "string" ? payload.artist.slice(0, 80) : "",
+    coverUrl: typeof payload.coverUrl === "string" && /^https?:\/\//i.test(payload.coverUrl)
+      ? payload.coverUrl.slice(0, 2048)
+      : "",
+    liked: payload.liked === true,
+    startTime: Number.isFinite(payload.startTime) && payload.startTime > 0 && payload.startTime <= 86400
+      ? payload.startTime : 0,
     lyric: typeof payload.lyric === "string" ? payload.lyric : "",
     tlyric: typeof payload.tlyric === "string" ? payload.tlyric : "",
   };
@@ -1186,6 +1856,78 @@ ipcMain.handle("music:audio-host-result", (event, payload = {}) => {
   pendingAudioHostRequests.delete(requestId);
   resolve(payload);
   return { success: true };
+});
+
+ipcMain.handle("music:live-state:get", () => musicLiveState);
+
+ipcMain.handle("music:volume:set", (event, patch = {}) => {
+  if (!isLocalRendererSender(event, rendererRoot)
+    || !isRegisteredWindowSender(event, [petWindow, musicImmersiveWindow])) {
+    return { success: false, error: "invalid-sender" };
+  }
+  const percent = patch?.percent;
+  const explicitMute = patch?.muted;
+  if (!(Number.isInteger(percent) && percent >= 0 && percent <= 100) && typeof explicitMute !== "boolean") {
+    return { success: false, error: "invalid-volume" };
+  }
+  try {
+    const saved = persistSettings({
+      ...appSettings,
+      musicVolumePercent: percent > 0 && percent <= 100 && Number.isInteger(percent) ? percent : appSettings.musicVolumePercent,
+      musicMuted: typeof explicitMute === "boolean" ? explicitMute : percent === 0,
+    });
+    broadcastSettings(saved);
+    return { success: true, musicVolumePercent: saved.musicVolumePercent, musicMuted: saved.musicMuted };
+  } catch (_error) {
+    return { success: false, error: "volume-save-failed" };
+  }
+});
+
+ipcMain.handle("music:live-state:update", (event, payload = {}) => {
+  if (!petWindow || petWindow.isDestroyed() || event.sender !== petWindow.webContents) {
+    return { success: false, error: "invalid-sender", state: musicLiveState };
+  }
+  const previous = musicLiveState;
+  musicLiveState = normalizeMusicLiveState(payload);
+  const nextPlaybackState = updatePlaybackResume(musicPlaybackState, musicLiveState);
+  if (nextPlaybackState !== musicPlaybackState) {
+    musicPlaybackState = nextPlaybackState;
+    if (previous.songId !== musicLiveState.songId || previous.playing !== musicLiveState.playing
+      || previous.ended !== musicLiveState.ended || Date.now() - lastMusicResumeSave >= 5000) {
+      saveMusicResume();
+    }
+  }
+  broadcastMusicLiveState();
+  return { success: true, state: musicLiveState };
+});
+
+ipcMain.handle("music:host-control", (_event, payload = {}) => {
+  return sendMusicHostControl(payload);
+});
+ipcMain.handle("music:host-control-result", (event, payload = {}) => musicHostControl.accept(event, payload));
+
+ipcMain.handle("focus:live-state:get", () => focusLiveSnapshot());
+
+ipcMain.handle("focus:tasks:get", () => focusCenterService.snapshot().tasks);
+
+ipcMain.handle("focus:session:commit", (event, payload) => {
+  if (!isRegisteredWindowSender(event, [petWindow]) || !isLocalRendererSender(event, rendererRoot)) {
+    return { success: false, error: "invalid-sender" };
+  }
+  try {
+    return focusCenterService.commitSession(payload);
+  } catch (_error) {
+    return { success: false, error: "focus-save-failed" };
+  }
+});
+
+ipcMain.handle("focus:live-state:update", (event, payload = {}) => {
+  if (!petWindow || petWindow.isDestroyed() || event.sender !== petWindow.webContents) {
+    return { success: false, error: "invalid-sender", state: focusLiveSnapshot() };
+  }
+  focusLiveState = normalizeFocusLiveState(payload);
+  broadcastFocusLiveState();
+  return { success: true, state: focusLiveSnapshot() };
 });
 
 ipcMain.handle("music:open-search-in-netease", async (_event, { query } = {}) => {
@@ -1356,6 +2098,8 @@ ipcMain.handle("pet:show-menu", (event) => {
     longBreakDurationMinutes: appSettings.longBreakDurationMinutes,
     focusRoundsBeforeLongBreak: appSettings.focusRoundsBeforeLongBreak,
     pendingTaskName: appSettings.pendingTaskName,
+    focusTasks: appSettings.focusTasks,
+    currentFocusTaskId: appSettings.currentFocusTaskId,
     focusRecords: appSettings.focusRecords,
     focusSession: appSettings.focusSession,
     recentTaskNames: collectRecentTaskNames(appSettings.focusRecords),
@@ -1460,6 +2204,14 @@ ipcMain.handle("music:check-liked-songs", async (_event, { ids } = {}) => {
 });
 
 ipcMain.handle("music:playback-state:get", () => musicPlaybackState);
+
+registerMusicQueueIpc({
+  ipcMain,
+  isAllowedSender: (event) => isLocalRendererSender(event, rendererRoot)
+    && isRegisteredWindowSender(event, [petWindow, musicWindow, musicSearchWindow, musicImmersiveWindow, settingsWindow]),
+  getState: () => musicPlaybackState,
+  persistState: persistMusicPlaybackState,
+});
 
 ipcMain.handle("music:playback-state:update", (_event, state = {}) => {
   try {

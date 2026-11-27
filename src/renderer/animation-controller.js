@@ -1,4 +1,6 @@
 (function attachAnimationController(root) {
+  const { frameAssetPath } = typeof module !== "undefined" && module.exports
+    ? require("./action-config") : root.DeskpetActionConfig;
   class AnimationController {
     constructor({ actions, assetRoot, initialAction = "idle" }) {
       if (!actions || !actions[initialAction]) {
@@ -7,14 +9,12 @@
 
       this.actions = actions;
       this.assetRoot = assetRoot.replace(/[\\/]$/, "");
-      this.action = initialAction;
-      this.frame = 1;
       // -1 = playing intro frames (1..frames). >=0 = cycling through
       // loopFrames[index], used by actions that want to play the intro
       // once and then alternate a subset of frames forever (e.g. music:
       // play 1..6 once, then alternate 3 and 5).
-      this.loopFrameIndex = -1;
       this.speedMultiplier = 1;
+      this.start(initialAction);
     }
 
     start(action) {
@@ -22,7 +22,8 @@
         throw new Error(`Unknown action: ${action}`);
       }
       this.action = action;
-      this.frame = 1;
+      this.sequenceIndex = 0;
+      this.frame = this.actions[action].sequence?.[0] || 1;
       this.loopFrameIndex = -1;
     }
 
@@ -45,7 +46,11 @@
       }
 
       // Mode 2: playing intro frames 1..frames
-      if (this.frame < config.frames) {
+      if (config.sequence && this.sequenceIndex + 1 < config.sequence.length) {
+        this.frame = config.sequence[++this.sequenceIndex];
+        return;
+      }
+      if (!config.sequence && this.frame < config.frames) {
         this.frame += 1;
         return;
       }
@@ -59,16 +64,24 @@
       }
 
       if (config.loop) {
-        this.frame = 1;
+        this.sequenceIndex = 0;
+        this.frame = config.sequence?.[0] || 1;
         return;
       }
 
+      const completed = this.action;
       this.start(config.next || "idle");
+      return { completed };
     }
 
     currentFramePath() {
-      const frameName = String(this.frame).padStart(2, "0");
-      return `${this.assetRoot}/${this.action}/${this.action}_${frameName}.png`;
+      return frameAssetPath(this.assetRoot, this.actions[this.action], this.action, this.frame);
+    }
+
+    frameDelay() {
+      if (this.currentFps() <= 0) return 0;
+      const duration = this.actions[this.action].frameMs?.[this.frame];
+      return duration ? duration / this.speedMultiplier : 1000 / this.currentFps();
     }
 
     setSpeedMultiplier(multiplier) {

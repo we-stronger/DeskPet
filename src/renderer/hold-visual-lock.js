@@ -17,6 +17,7 @@
           height: `${Math.round(rect.height)}px`,
           transform: "none",
           transition: "none",
+          "animation-play-state": "paused",
         });
       } else {
         element.style.width = `${Math.round(rect.width)}px`;

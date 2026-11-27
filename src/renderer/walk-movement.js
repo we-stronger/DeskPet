@@ -14,13 +14,13 @@
       return { dx: 0, dy: 0, active: this.active };
     }
 
-    step() {
+    step(weight = 1) {
       if (!this.active) {
         return { dx: 0, dy: 0, active: false };
       }
 
       const remaining = this.maxDistancePx - this.distancePx;
-      const distance = Math.min(this.stepPx, Math.max(0, remaining));
+      const distance = Math.min(this.stepPx * weight, Math.max(0, remaining));
       const dx = distance * this.walkDirection;
       this.distancePx += distance;
       this.active = this.distancePx < this.maxDistancePx;
@@ -46,46 +46,40 @@
     constructor({
       movement = new WalkMovement(),
       moveBy,
-      intervalMs = 120,
-      setIntervalFn = (callback, ms) => setInterval(callback, ms),
-      clearIntervalFn = (id) => clearInterval(id),
     }) {
       this.movement = movement;
       this.moveBy = moveBy;
-      this.intervalMs = intervalMs;
-      this.setIntervalFn = setIntervalFn;
-      this.clearIntervalFn = clearIntervalFn;
-      this.timer = 0;
-      this.intervalMultiplier = 1;
+      this.generation = 0;
     }
 
     start() {
       this.stop();
       this.movement.start();
-      this.timer = this.setIntervalFn(() => {
-        const result = this.movement.step();
-        if (result.dx || result.dy) {
-          Promise.resolve(this.moveBy(result.dx, result.dy)).then((moveResult) => {
-            if (moveResult?.blockedX) {
-              this.movement.turnAround();
-            }
-          });
-        }
-        if (!result.active) {
-          this.stop();
-        }
-      }, this.intervalMs * this.intervalMultiplier);
     }
 
-    setReduced(reduced) {
-      this.intervalMultiplier = reduced ? 3 : 1;
+    async stepFrame(weight, scale = 1) {
+      const generation = this.generation;
+      const result = this.movement.step(weight);
+      if (!result.dx) return result;
+      let move;
+      try {
+        move = await this.moveBy(Math.sign(result.dx) * Math.max(1, Math.round(Math.abs(result.dx) * scale)), 0);
+      } catch (_error) {
+        if (generation === this.generation) this.stop();
+        return { ...result, active: false };
+      }
+      if (generation !== this.generation) return { ...result, active: false };
+      if (move?.blockedX) {
+        this.movement.turnAround();
+        this.stop();
+        return { ...result, active: false, turned: true };
+      }
+      if (move?.skipped) this.stop();
+      return { ...result, active: result.active && !move?.skipped, skipped: Boolean(move?.skipped) };
     }
 
     stop() {
-      if (this.timer) {
-        this.clearIntervalFn(this.timer);
-      }
-      this.timer = 0;
+      this.generation += 1;
       this.movement.stop();
     }
 

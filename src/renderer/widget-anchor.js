@@ -115,7 +115,26 @@ function computeWidgetAnchor({
   return anchorOutsidePet(bbox, imgW, imgH, effectiveSize, padding);
 }
 
-const api = { computeWidgetAnchor, ROLE_WIDGET_SIZE };
+function computeMusicDockPosition({ petBounds, widgetSize, viewport, gap = 10 }) {
+  const { x, y, width, height } = petBounds;
+  const minX = viewport.x;
+  const minY = viewport.y;
+  const maxX = Math.max(minX, minX + viewport.width - widgetSize.width);
+  const maxY = Math.max(minY, minY + viewport.height - widgetSize.height);
+  const centerX = clamp(Math.round(x + (width - widgetSize.width) / 2), minX, maxX);
+  const footY = clamp(y + height - widgetSize.height, minY, maxY);
+  const below = { x: centerX, y: y + height + gap };
+  const candidates = [
+    below,
+    { x: x + width + gap, y: footY },
+    { x: x - widgetSize.width - gap, y: footY },
+    { x: centerX, y: y - widgetSize.height - gap },
+  ];
+  return candidates.find((p) => p.x >= minX && p.x <= maxX && p.y >= minY && p.y <= maxY)
+    || { x: centerX, y: clamp(below.y, minY, maxY) };
+}
+
+const api = { computeWidgetAnchor, computeMusicDockPosition, ROLE_WIDGET_SIZE };
 
 if (typeof module !== "undefined" && module.exports) {
   module.exports = api;

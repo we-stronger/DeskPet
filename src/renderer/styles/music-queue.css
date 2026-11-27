@@ -1,0 +1,12 @@
+.music-playback-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 0; font-size: 13px; }
+.music-playback-row__actions { display: flex; align-items: center; gap: 5px; }
+.music-queue-menu { position: relative; }
+.music-queue-menu summary { display: grid; width: 32px; height: 32px; place-items: center; cursor: pointer; list-style: none; border: 1px solid #ced9ea; border-radius: 6px; font-size: 22px; }
+.music-queue-menu summary::-webkit-details-marker { display: none; }
+.music-queue-menu > div { position: absolute; right: 0; top: 33px; z-index: 10; display: grid; min-width: 120px; padding: 4px; background: #fff; border: 1px solid #d7dfeb; border-radius: 6px; box-shadow: 0 7px 18px #152c4020; }
+.music-queue-menu button { min-height: 34px; width: 100%; padding: 0 10px; border: 0; border-radius: 4px; background: transparent; color: #27354a; text-align: left; white-space: nowrap; }
+.music-queue-menu button:hover:not(:disabled) { background: #edf3fd; }
+.music-queue-menu button:disabled { opacity: .45; cursor: default; }
+.music-playback-row:has(.music-queue-menu[open]) { align-items: start; padding-bottom: 160px; }
+.music-playback-row[draggable="true"] { cursor: grab; }
+.music-playback-row[draggable="true"]:active { cursor: grabbing; }

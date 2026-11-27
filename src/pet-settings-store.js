@@ -1,7 +1,10 @@
 const fs = require("node:fs");
 const path = require("node:path");
+const { normalizeFocusTaskState } = require("./renderer/focus-task-store");
+const { defaultPetSkin, normalizePetSkinId } = require("./renderer/action-config");
 
 const defaultPetSettings = Object.freeze({
+  petSkinId: defaultPetSkin,
   sizePercent: 100,
   speedPercent: 100,
   position: null,
@@ -33,9 +36,16 @@ const defaultPetSettings = Object.freeze({
   focusSoundEnabled: false,
   focusPetReactionsEnabled: true,
   focusConfirmInterrupt: true,
+  focusDailyGoalMinutes: 100,
+  focusAutoStartBreaks: false,
+  focusAutoStartFocus: false,
+  focusImmersivePetMode: "embedded",
   focusSession: null,
   pendingTaskName: "",
+  focusTasks: Object.freeze([]),
+  currentFocusTaskId: "",
   focusRecords: Object.freeze([]),
+  focusProgressTransitions: Object.freeze([]),
   clockEnabled: true,
   clockOpacityPercent: 100,
   clockDisplayMode: "floating",
@@ -44,6 +54,8 @@ const defaultPetSettings = Object.freeze({
   petClickThroughEnabled: false,
   musicStatusClickThroughEnabled: false,
   musicStatusOpacityPercent: 100,
+  musicVolumePercent: 100,
+  musicMuted: false,
   // User-saved top-left position (CSS pixels relative to the pet's
   // #stage) of the in-pet music panel. null = use the built-in default
   // (top-right of the stage). Persisted across restarts so the user
@@ -78,6 +90,7 @@ const defaultPetSettings = Object.freeze({
 });
 
 const FOCUS_RECORD_MAX = 500;
+const FOCUS_PROGRESS_TRANSITION_MAX = 500;
 const TASK_NAME_MAX = 60;
 const FOCUS_SESSION_VERSION = 1;
 const FOCUS_PHASES = new Set([
@@ -238,6 +251,7 @@ function normalizeFocusRecord(record) {
       id: record.id,
       transitionKey: typeof record.transitionKey === "string" ? record.transitionKey : "",
       sessionId: record.sessionId,
+      taskId: typeof record.taskId === "string" ? record.taskId.trim().slice(0, 120) : "",
       task,
       taskName: typeof record.taskName === "string" ? record.taskName.slice(0, TASK_NAME_MAX) : task,
       phase: record.phase,
@@ -266,8 +280,26 @@ function normalizeFocusRecords(records) {
   return normalized.slice(-FOCUS_RECORD_MAX);
 }
 
+function normalizeFocusProgressTransitions(values) {
+  if (!Array.isArray(values)) return [];
+  const unique = [];
+  const seen = new Set();
+  for (const value of values) {
+    if (typeof value !== "string") continue;
+    const key = value.trim().slice(0, 240);
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    unique.push(key);
+  }
+  return unique.slice(-FOCUS_PROGRESS_TRANSITION_MAX);
+}
+
 function normalizeWidgetDisplayMode(value) {
   return value === "music" || value === "hidden" ? value : "floating";
+}
+
+function normalizeFocusImmersivePetMode(value) {
+  return value === "hidden" ? "hidden" : "embedded";
 }
 
 function normalizeFocusSession(session) {
@@ -309,6 +341,7 @@ function normalizeFocusSession(session) {
     version: FOCUS_SESSION_VERSION,
     revision: Math.max(0, Math.round(Number(session.revision) || 0)),
     sessionId: session.sessionId,
+    taskId: typeof session.taskId === "string" ? session.taskId.trim().slice(0, 120) : "",
     taskName: typeof session.taskName === "string" ? session.taskName.slice(0, TASK_NAME_MAX) : "",
     phase: session.phase,
     status: session.status,
@@ -353,7 +386,34 @@ function normalizePetState(state = {}) {
 }
 
 function normalizePetSettings(settings = {}) {
+  const pendingTaskName = typeof settings.pendingTaskName === "string"
+    ? settings.pendingTaskName.trim().slice(0, TASK_NAME_MAX)
+    : defaultPetSettings.pendingTaskName;
+  let focusTaskState = normalizeFocusTaskState({
+    tasks: settings.focusTasks,
+    currentTaskId: settings.currentFocusTaskId,
+  });
+  if (focusTaskState.tasks.length === 0 && pendingTaskName) {
+    focusTaskState = normalizeFocusTaskState({
+      tasks: [{
+        id: "focus-task-legacy",
+        title: pendingTaskName,
+        completed: false,
+        estimatedPomodoros: 1,
+        completedPomodoros: 0,
+        createdAt: 0,
+        updatedAt: 0,
+        completedAt: null,
+      }],
+      currentTaskId: "focus-task-legacy",
+    });
+  }
+  const session = normalizeFocusSession(settings.focusSession);
+  const focusSession = session?.phase === "focus"
+    && !focusTaskState.tasks.some(task => task.id === session.taskId && !task.completed)
+    ? null : session;
   return {
+    petSkinId: normalizePetSkinId(settings.petSkinId),
     sizePercent: normalizePercent(settings.sizePercent ?? defaultPetSettings.sizePercent),
     speedPercent: normalizePercent(settings.speedPercent ?? defaultPetSettings.speedPercent),
     position: normalizePosition(settings.position),
@@ -410,11 +470,25 @@ function normalizePetSettings(settings = {}) {
     focusConfirmInterrupt: typeof settings.focusConfirmInterrupt === "boolean"
       ? settings.focusConfirmInterrupt
       : defaultPetSettings.focusConfirmInterrupt,
-    focusSession: normalizeFocusSession(settings.focusSession),
-    pendingTaskName: typeof settings.pendingTaskName === "string"
-      ? settings.pendingTaskName.slice(0, TASK_NAME_MAX)
-      : defaultPetSettings.pendingTaskName,
+    focusDailyGoalMinutes: normalizeFocusDurationMinutes(
+      settings.focusDailyGoalMinutes,
+      defaultPetSettings.focusDailyGoalMinutes,
+      1,
+      720,
+    ),
+    focusAutoStartBreaks: typeof settings.focusAutoStartBreaks === "boolean"
+      ? settings.focusAutoStartBreaks
+      : defaultPetSettings.focusAutoStartBreaks,
+    focusAutoStartFocus: typeof settings.focusAutoStartFocus === "boolean"
+      ? settings.focusAutoStartFocus
+      : defaultPetSettings.focusAutoStartFocus,
+    focusImmersivePetMode: normalizeFocusImmersivePetMode(settings.focusImmersivePetMode),
+    focusSession,
+    pendingTaskName,
+    focusTasks: focusTaskState.tasks,
+    currentFocusTaskId: focusTaskState.currentTaskId,
     focusRecords: normalizeFocusRecords(settings.focusRecords),
+    focusProgressTransitions: normalizeFocusProgressTransitions(settings.focusProgressTransitions),
     clockEnabled: typeof settings.clockEnabled === "boolean"
       ? settings.clockEnabled
       : defaultPetSettings.clockEnabled,
@@ -431,6 +505,9 @@ function normalizePetSettings(settings = {}) {
       ? settings.musicStatusClickThroughEnabled
       : defaultPetSettings.musicStatusClickThroughEnabled,
     musicStatusOpacityPercent: normalizeMusicStatusOpacityPercent(settings.musicStatusOpacityPercent),
+    musicVolumePercent: Number.isInteger(settings.musicVolumePercent)
+      ? Math.max(1, Math.min(100, settings.musicVolumePercent)) : defaultPetSettings.musicVolumePercent,
+    musicMuted: settings.musicMuted === true,
     musicPanelPosition: normalizeWidgetPosition(settings.musicPanelPosition),
     clockPosition: normalizeWidgetPosition(settings.clockPosition),
     focusIndicatorPosition: normalizeWidgetPosition(settings.focusIndicatorPosition),

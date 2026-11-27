@@ -1,49 +1,49 @@
 (function attachMouseReact(root) {
-  const pool = ["嗯？", "你在看我吗？", "有什么事吗？"];
-
   class MouseReact {
     constructor({
       cooldownMs = 20000,
-      longHoverMs = 5000,
+      shortHoverMs = 500,
+      longHoverMs = 2400,
       now = () => Date.now(),
-      random = () => Math.random(),
     } = {}) {
       this.cooldownMs = cooldownMs;
       this.longHoverMs = longHoverMs;
+      this.shortHoverMs = shortHoverMs;
       this.now = now;
-      this.random = random;
-      this._lastReactionAt = Number.NEGATIVE_INFINITY;
-      this._firstSeenAt = null;
+      this.reset();
     }
 
     reset() {
       this._lastReactionAt = Number.NEGATIVE_INFINITY;
-      this._firstSeenAt = null;
+      this.leave();
     }
 
-    notifyPointerInside({ mood = 50 } = {}) {
+    enter() {
+      if (this._firstSeenAt === null) this._firstSeenAt = this.now();
+    }
+
+    leave() {
+      this._firstSeenAt = null;
+      this._phase = 0;
+    }
+
+    poll({ mood = 50 } = {}) {
       const t = this.now();
-      if (this._lastReactionAt === Number.NEGATIVE_INFINITY) {
+      if (this._firstSeenAt === null || this._phase === 2) return null;
+      const elapsed = t - this._firstSeenAt;
+      if (this._phase === 0 && t - this._lastReactionAt < this.cooldownMs) return null;
+      if (elapsed >= this.longHoverMs) {
         this._lastReactionAt = t;
-        this._firstSeenAt = t;
-        return null;
-      }
-      if (this._firstSeenAt === null) {
-        this._firstSeenAt = t;
-      }
-      if (t - this._lastReactionAt < this.cooldownMs) {
-        return null;
-      }
-      if (t - this._firstSeenAt >= this.longHoverMs) {
-        this._lastReactionAt = t;
-        this._firstSeenAt = null;
+        this._phase = 2;
         const tone = mood >= 70 ? "happy" : mood <= 30 ? "pout" : "neutral";
         return { kind: "escalate", tone };
       }
-      this._lastReactionAt = t;
-      this._firstSeenAt = null;
-      const idx = Math.floor(this.random() * pool.length);
-      return { kind: "react", text: pool[idx] };
+      if (elapsed >= this.shortHoverMs && this._phase === 0) {
+        this._phase = 1;
+        this._lastReactionAt = t;
+        return { kind: "notice" };
+      }
+      return null;
     }
   }
 

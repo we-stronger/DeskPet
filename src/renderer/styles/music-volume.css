@@ -1,0 +1,87 @@
+.music-volume {
+  display: grid;
+  grid-template-columns: 28px minmax(42px, 1fr) 34px;
+  align-items: center;
+  gap: 6px;
+  width: min(160px, 100%);
+  margin: 6px 0 0 auto;
+  font-size: 11px;
+}
+
+.music-volume button {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid currentColor;
+  border-radius: 6px;
+  padding: 0;
+  color: inherit;
+  background: transparent;
+  cursor: pointer;
+}
+
+.music-volume button:hover { background: #8882; }
+.music-volume button:focus-visible,
+.music-volume input:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.music-volume input { min-width: 0; width: 100%; margin: 0; accent-color: #528b79; cursor: pointer; }
+.music-volume output { text-align: right; font-variant-numeric: tabular-nums; }
+.music-volume svg [hidden],
+.music-volume__trigger svg [hidden],
+.music-volume[hidden] { display: none; }
+
+.music-volume__trigger {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid rgba(120, 132, 152, 0.3);
+  border-radius: 7px;
+  background: #f7f9fd;
+  color: #415460;
+  cursor: pointer;
+}
+
+.music-volume__trigger:hover,
+.music-volume__trigger[aria-expanded="true"] {
+  border-color: #9fbfb6;
+  background: #e7f2ed;
+  color: #215c50;
+}
+
+.music-volume__trigger:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -3px;
+}
+
+.music-volume--popover {
+  position: relative;
+  box-sizing: border-box;
+  grid-template-columns: 25px minmax(40px, 1fr) 30px;
+  gap: 7px;
+  width: 168px;
+  max-width: calc(100vw - 58px);
+  margin: 7px 0 0 auto;
+  padding: 5px 8px 5px 5px;
+  color: #344654;
+  background: #fcfdfd;
+  border: 1px solid #d5e2e1;
+  border-radius: 8px;
+  box-shadow: 0 4px 12px #263d4c22;
+}
+
+.music-volume--popover output {
+  color: #536473;
+  font-weight: 700;
+}
+
+.music-volume--popover button {
+  width: 25px;
+  height: 25px;
+  border: none;
+}
+
+.music-volume--popover button[aria-pressed="true"] {
+  background: rgba(82, 139, 121, 0.16);
+}

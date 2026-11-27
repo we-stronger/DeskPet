@@ -40,6 +40,7 @@ function computeWindowMove({
   delta,
   displays,
   windowSize,
+  walk,
 }) {
   const currentX = Number(currentPosition?.x);
   const currentY = Number(currentPosition?.y);
@@ -67,6 +68,7 @@ function computeWindowMove({
   const currentDisplay = pickDisplayFor({ x: refX, y: refY }, normDisplays, windowSize);
   let blockedX = false;
   let blockedY = false;
+  let position = nextPosition;
   if (currentDisplay) {
     const minX = currentDisplay.x;
     const maxX = currentDisplay.x + currentDisplay.width;
@@ -78,10 +80,27 @@ function computeWindowMove({
     // (maxX - width, …) — only the NEXT step past that is blocked.
     if (nextPosition.x < minX || nextPosition.x + windowSize.width >= maxX) blockedX = true;
     if (nextPosition.y < minY || nextPosition.y + windowSize.height >= maxY) blockedY = true;
+    if (walk) {
+      const inset = Math.max(0, Math.min(windowSize.width / 2, Number(walk.inset) || 0));
+      const footY = Number(walk.footY);
+      if (walk.edgeOnly && (!Number.isFinite(footY) || Math.abs(maxY - refY - footY) > 72)) {
+        return { position: { x: refX, y: refY }, requestedPosition: nextPosition, skipped: true };
+      }
+      const left = minX - inset;
+      const right = Math.max(left, maxX - windowSize.width + inset);
+      blockedX = refX < left ? nextPosition.x <= refX
+        : refX > right ? nextPosition.x >= refX
+          : nextPosition.x < left || nextPosition.x > right;
+      const x = refX < left ? Math.max(refX, Math.min(left, nextPosition.x))
+        : refX > right ? Math.min(refX, Math.max(right, nextPosition.x))
+          : Math.min(right, Math.max(left, nextPosition.x));
+      blockedX ||= x === refX;
+      position = { x: Math.round(x), y: refY };
+    }
   }
 
   return {
-    position: nextPosition,
+    position,
     requestedPosition: nextPosition,
     blockedX,
     blockedY,

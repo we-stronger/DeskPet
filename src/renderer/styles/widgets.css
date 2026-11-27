@@ -92,6 +92,201 @@
   cursor: grabbing;
 }
 
+.music-status-bar__toggle {
+  position: absolute;
+  z-index: 4;
+  top: 6px;
+  right: 7px;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 26px;
+  padding: 0;
+  color: var(--text-muted);
+  background: #f7f9fd;
+  border: 1px solid rgba(120, 132, 152, 0.3);
+  border-radius: 7px;
+  cursor: pointer;
+}
+
+.music-status-bar__toggle:hover,
+.music-status-bar__toggle:focus-visible {
+  color: var(--accent);
+  background: #eaf1ff;
+}
+
+.music-status-bar__toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -3px;
+}
+
+.music-status-bar__minimize {
+  width: 10px;
+  height: 2px;
+  border-radius: 1px;
+  background: currentColor;
+}
+
+.music-status-bar__note,
+.music-status-bar__expand,
+.music-status-bar.is-collapsed .music-status-bar__minimize,
+.music-status-bar.is-collapsed::before,
+.music-status-bar.is-collapsed::after {
+  display: none;
+}
+
+.music-status-bar.is-collapsed {
+  box-sizing: border-box;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border-radius: 8px;
+  background: #f7f9fd;
+  cursor: default;
+}
+
+#music-status-volume {
+  cursor: default;
+}
+
+#music-status-volume [data-volume-trigger] {
+  position: absolute;
+  top: 6px;
+  right: 41px;
+  z-index: 4;
+  cursor: default;
+}
+
+.music-status-bar__text > strong,
+.music-status-bar__meta {
+  padding-inline-end: 58px;
+}
+
+.music-status-bar.is-collapsed:not(.has-mini-track) .music-status-bar__toggle {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  color: var(--accent);
+  border: 0;
+}
+
+.music-status-bar.is-collapsed:not(.has-mini-track) .music-status-bar__note {
+  display: inline;
+  font-size: 20px;
+}
+
+.music-status-bar.is-collapsed.has-mini-track {
+  width: min(276px, calc(100vw - 24px));
+  height: 46px;
+  padding: 5px 35px 5px 6px;
+  border-radius: 8px;
+}
+
+.music-status-bar.has-mini-track .music-status-bar__toggle {
+  top: 50%;
+  right: 4px;
+  width: 28px;
+  height: 30px;
+  transform: translateY(-50%);
+}
+
+.music-status-bar.has-mini-track .music-status-bar__expand {
+  display: block;
+}
+
+.music-status-mini {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr) repeat(3, 26px);
+  align-items: center;
+  gap: 3px;
+  height: 100%;
+}
+
+.music-status-mini[hidden],
+.music-status-mini [hidden] {
+  display: none;
+}
+
+.music-status-mini__art {
+  display: grid;
+  position: relative;
+  place-items: center;
+  width: 30px;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: 5px;
+  color: #385580;
+  background: #e3edf5;
+  font-size: 17px;
+}
+
+.music-status-mini__art img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.music-status-mini__track {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+  padding-inline: 3px;
+}
+
+.music-status-mini__track > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.music-status-mini__track strong {
+  font-size: 12px;
+}
+
+.music-status-mini__track small {
+  font-size: 10px;
+  color: var(--text-muted);
+}
+
+.music-status-mini button {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  color: var(--text-main);
+  background: transparent;
+  cursor: pointer;
+}
+
+.music-status-mini button[data-music-action="playPause"] {
+  background: #e6eff2;
+  color: #214e54;
+}
+
+.music-status-mini button:not(:disabled):hover {
+  border-color: #b2c6d3;
+  background: #e1ebf1;
+}
+
+.music-status-mini button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.music-status-mini button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.music-status-bar.is-collapsed.is-click-through {
+  border-style: dashed;
+}
+
 .music-status-bar.is-click-through {
   pointer-events: none;
 }
@@ -100,7 +295,7 @@
   content: "已穿透";
   z-index: 3;
   top: 5px;
-  right: 10px;
+  right: 42px;
   left: auto;
   padding: 2px 6px;
   border: 1px solid rgba(79, 140, 255, 0.24);
@@ -116,7 +311,7 @@
 .music-status-bar::before {
   content: "✦ ✧";
   position: absolute;
-  right: 12px;
+  right: 43px;
   top: 8px;
   color: rgba(216, 100, 146, 0.48);
   font-size: 13px;
@@ -330,6 +525,7 @@
 }
 
 .music-status-bar__progress:hover .music-status-bar__progress-time,
+.music-status-bar__progress:focus-visible .music-status-bar__progress-time,
 .music-status-bar__progress.is-seeking .music-status-bar__progress-time {
   opacity: 1;
   transform: translateY(0);
@@ -377,8 +573,6 @@
 .music-status-bar__lyric {
   display: grid;
   gap: 2px;
-  max-height: calc(var(--music-lyric-size, 12px) * 1.42 * 4);
-  overflow: hidden;
   color: var(--music-lyric-color, var(--text-main));
   font-size: var(--music-lyric-size, 12px);
   font-weight: 760;
@@ -405,6 +599,10 @@
 }
 
 .music-status-bar__lyric-line.is-upcoming {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
   color: color-mix(in srgb, var(--music-lyric-color, var(--text-main)) 54%, var(--text-muted));
   font-weight: 650;
   opacity: 0.58;
@@ -424,11 +622,13 @@
 }
 
 .music-status-bar__controls {
-  display: inline-grid;
-  grid-template-columns: repeat(7, var(--music-control-size, 31px));
+  display: flex;
+  flex-wrap: wrap;
+  box-sizing: border-box;
+  max-width: 100%;
   justify-content: center;
   justify-self: center;
-  gap: 8px;
+  gap: 5px;
   padding: 4px 8px;
   border: 1px solid rgba(120, 132, 152, 0.12);
   border-radius: 14px;

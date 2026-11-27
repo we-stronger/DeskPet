@@ -78,15 +78,6 @@
       };
     });
 
-    const completedRounds = Number(session && session.completedFocusRounds);
-    const totalRounds = Number(session && session.roundsBeforeLongBreak);
-    const normalizedTotalRounds = Math.max(1, Math.round(totalRounds));
-    const normalizedCompletedRounds = Math.max(0, Math.round(completedRounds));
-    const cycleRemainder = normalizedCompletedRounds % normalizedTotalRounds;
-    const waitingForCompletedLongBreakCycle = cycleRemainder === 0
-      && normalizedCompletedRounds > 0
-      && session?.phase === "waiting-for-break"
-      && session?.suggestedBreakPhase === "long-break";
     return {
       todayCount: todayRecords.length,
       todayDurationMs: todayRecords.reduce((sum, record) => sum + focusDuration(record), 0),
@@ -99,16 +90,32 @@
       byTask: [...taskMap.values()].sort((left, right) => (
         right.durationMs - left.durationMs || left.task.localeCompare(right.task)
       )),
-      cycleProgress: Number.isFinite(completedRounds) && Number.isFinite(totalRounds) && totalRounds > 0
-        ? {
-            completed: waitingForCompletedLongBreakCycle ? normalizedTotalRounds : cycleRemainder,
-            total: normalizedTotalRounds,
-          }
-        : null,
+      cycleProgress: focusCycleProgress(session),
     };
   }
 
-  const api = { summarizeFocusRecords };
+  function focusCycleProgress(session) {
+    const completed = Number(session?.completedFocusRounds);
+    const total = Number(session?.roundsBeforeLongBreak);
+    if (!Number.isFinite(completed) || !Number.isFinite(total) || total <= 0) return null;
+    const size = Math.max(1, Math.round(total));
+    const rounds = Math.max(0, Math.round(completed));
+    const longBreak = session.phase === "long-break"
+      || (session.phase === "waiting-for-break" && (session.suggestedBreakPhase
+        ? session.suggestedBreakPhase === "long-break" : rounds > 0 && rounds % size === 0));
+    return { completed: longBreak ? size : rounds % size, total: size };
+  }
+
+  function describeFocusTiming(state = {}) {
+    const cycle = focusCycleProgress(state) || { completed: 0, total: 4 };
+    const waiting = state.phase === "waiting-for-break" || state.phase === "waiting-for-focus";
+    const nextLabel = state.phase === "waiting-for-break"
+      ? `接下来：${state.suggestedBreakPhase === "long-break" || (!state.suggestedBreakPhase && cycle.completed === cycle.total) ? "长休息" : "短休息"}`
+      : state.phase === "waiting-for-focus" ? "接下来：下一轮专注" : "";
+    return { cycle, nextLabel, waiting, displayMs: Number(waiting ? state.nextDurationMs : state.remainingMs) || 0 };
+  }
+
+  const api = { summarizeFocusRecords, describeFocusTiming };
   if (root) root.DeskpetFocusStatistics = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof window !== "undefined" ? window : globalThis);

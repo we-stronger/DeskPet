@@ -1,3 +1,4 @@
+require("../src/main/process-logging").installBrokenPipeGuards();
 const { spawn } = require("node:child_process");
 const electronPath = require("electron");
 const { buildElectronArgs } = require("./electron-launch-options");

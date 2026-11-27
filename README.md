@@ -1,150 +1,51 @@
-﻿# Desk Pet
+# DeskPet
 
-A transparent Electron desktop pet that plays PNG sequence animations from `frames/` and supports lightweight interaction, persistent settings, and automatic behavior.
+DeskPet 是一个 Windows 桌宠，集成网易云音乐、番茄专注和可选的 AI 聊天。桌宠可置顶、拖动或最小化到托盘；隐藏桌面组件不会停止播放或计时。
 
-## Quick Start
+> 此源码副本从已校验的 0.1.2 便携版和打包后的开发补丁重建。开发脚本、锁文件和自动化检查已恢复或重建；它不是原 Git 仓库的逐文件备份。
 
-Install dependencies once:
+## 开始使用
 
-```powershell
-npm.cmd install
-```
-
-Run the pet:
+- **安装版**：运行 `DeskPet-Setup-<版本>.exe`。
+- **便携版**：完整解压 `DeskPet-Portable-<版本>-win.zip`，运行解压目录里的 `DeskPet.exe`。不要单独复制 EXE。
+- **从源码运行**：在 Windows 上安装 Node.js，然后在项目目录执行：
 
 ```powershell
+npm.cmd ci
 npm.cmd start
 ```
 
-Run tests:
+安装版和便携版已包含 Electron，正常使用不需要 Node.js。
+
+## 常用操作
+
+| 功能 | 入口与行为 |
+| --- | --- |
+| 桌宠与换宠 | 右键打开「互动」或「外观 → 挑选宠物」。经典角色、像素猫和像素狗可切换；双击像素宠物可摸头。 |
+| 自定义宠物 | 「设置 → 外观 → 宠物库」导入单张 PNG，建议使用透明背景。最多 24 张，单张不超过 8 MB、2048 × 2048 像素。导入后保存本地副本。 |
+| 听歌 | 右键「听音乐」继续上次播放，没有记录时打开搜索。扫码登录用于访问个人歌单、收藏与私人 FM；不需要启动网易云桌面客户端。 |
+| 歌词与队列 | 小控件可展开歌词；桌面进度条聚焦后，方向键前后跳 5 秒。音乐菜单可打开队列或沉浸播放器，后者与桌面共用音量、队列和播放状态。 |
+| 专注 | 「专注中心」选择任务，使用时长预设或输入 1–180 分钟；也可以「添加并开始」。默认由用户确认下一阶段，可在设置中启用自动衔接。 |
+| 沉浸视图 | 「全屏专注」和「音乐 + 专注」显示同一个专注状态。窗口可调整大小，支持切换全屏；可在窗口内隐藏桌宠和聊天。 |
+| AI 聊天 | 在「设置 → AI」填写自己的端点、模型和密钥。记忆对话保存本地记忆；临时对话只保留当前窗口内的上下文。 |
+
+桌宠或歌词栏启用鼠标穿透后，可在托盘菜单关闭穿透，也可从托盘重新显示桌宠。
+
+## 更新与数据
+
+安装版和便携版在同一 Windows 账户下共用 `%APPDATA%\desk-play-pet`。更新时先从托盘退出：安装版可覆盖原安装目录；便携版解压到新目录即可，不用复制旧程序文件。避免同时运行两版。
+
+「设置 → 数据」可以打开数据目录，或导出包含偏好、专注和播放状态的 JSON 备份。JSON 不包含 AI 密钥、网易云登录状态、聊天记忆和自定义图片。需要完整备份时，退出应用后私下复制整个数据目录；不要把它作为发布文件分享。换电脑或账户后，网易云可能需要重新登录。
+
+## 开发与发布
 
 ```powershell
 npm.cmd test
-npm.cmd run smoke
-npm.cmd run audit:release
-```
-
-Build Windows installer and portable releases:
-
-```powershell
+npm.cmd run e2e:ux
+npm.cmd run e2e:data-restore
 npm.cmd run dist:win
 ```
 
-PowerShell may block `npm.ps1` on some Windows machines. Use `npm.cmd` as shown above.
-
-## Current Features
-
-- Transparent always-on-top desktop pet window with a fixed 760x760 interaction canvas.
-- PNG sequence animations: idle, blink, tap, happy, sleep, walk, pout, and drag.
-- Left click tap feedback.
-- Rapid tap combo tracking; too many quick taps trigger pout feedback.
-- Drag the pet window without visual growth or scaling drift.
-- Right-click context menu for actions, Feed, Pet, music, settings, reset, and quit.
-- Feed restores energy and increases affinity.
-- Pet improves mood and affinity.
-- Mood bubbles for interaction feedback: tap, happy, sleep, pout, feed, and pet.
-- Automatic behavior based on mood, affinity, energy, and idle time.
-- Automatic walking with screen-edge turn-around and left-facing mirror.
-- Sleep mode after long idle time or low energy; sleep recovers energy.
-- Focus companion with configurable focus/short-break/long-break cycles, manual phase transitions, and persistent completed/interrupted records.
-- Draggable date/time widget.
-- Built-in NetEase Cloud Music panel with search, playlists, private FM, QR login, and logout.
-- In-pet music playback with lyric fetching, lyric translation display, and queue-aware previous/next controls.
-- Draggable music status bar with play/pause, previous, next, music panel, account panel, and NetEase action buttons.
-- Music status bar appearance settings for lyric color, lyric size, and control button size.
-- AI chat window with locally stored ZhipuAI / GLM settings.
-- Settings panel for size, speed, opacity, focus durations, lyric style, and AI credentials.
-- Settings panel also shows mood, energy, affinity, current action, combo, streak, and focus status.
-- Tray menu for recovery actions if the pet is hidden or paused.
-- Tray quick controls for the active focus session, music panel, clock/focus visibility, and independent click-through settings.
-- Shared widget collision coordination for the clock, focus indicator, and music status bar.
-- Animation frame preloading to reduce transition flashes during action changes.
-- Persistent settings stored in Electron's per-user `userData` directory in both development and packaged builds.
-
-## Focus Companion
-
-The focus cycle never starts the next phase automatically. After a focus or break
-finishes, Desk Pet enters a waiting state and asks the user to start the suggested
-short break, long break, or next focus round. The default cycle is four focus
-rounds before a long break, and all durations and the round count are configurable.
-
-- Start, pause, resume, interrupt, skip, and reset controls are available from the pet, context menu, and tray.
-- Ending a focus early can require confirmation and is stored as an interrupted record instead of a completed round.
-- Completed focus, interrupted focus, and break records remain distinct in history and statistics.
-- Active and paused sessions persist using wall-clock end times. Restarting or resuming Windows reconciles elapsed time and restores the correct waiting state.
-- Phase completion can trigger a pet reaction, a status bubble, and a non-focusing system notification.
-- Dragging the pet temporarily takes priority over focus animation; releasing it restores the focus-appropriate action.
-
-## Project Structure
-
-```text
-DeskPet/
-  frames/                 Runtime PNG animation frames only
-    idle/                 idle_01.png ... idle_08.png
-    blink/                blink_01.png ... blink_04.png
-    tap/                  tap_01.png ... tap_06.png
-    happy/                happy_01.png ... happy_08.png
-    sleep/                sleep_01.png ... sleep_06.png
-    walk/                 walk_01.png ... walk_08.png
-    pout/                 pout_01.png ... pout_06.png
-    drag/                 drag_01.png ... drag_04.png
-  src/
-    main.js               Electron entrypoint and feature-specific IPC
-    main/                 Reusable native-window, tray, focus, and IPC runtimes
-    renderer/             Pet, widget, focus, music, and chat browser runtimes
-    music/                NetEase API client, login, playback, and persistence
-  scripts/                Node launch helpers
-  test/                   Node test suite
-  docs/                   Architecture, build, and maintenance notes
-  photo.png               Tray icon source
-  package.json            npm scripts and dependency metadata
-```
-
-## Frame Assets
-
-Runtime frames live in `frames/<action>/<action>_<nn>.png`.
-
-| Action | Frames | Notes |
-| --- | ---: | --- |
-| idle | 8 | Default loop |
-| blink | 4 | One-shot, returns to idle |
-| tap | 6 | Click feedback |
-| happy | 8 | One-shot positive feedback |
-| sleep | 6 | Loop, rendered at reduced action scale |
-| walk | 8 | Loop, moves the window and mirrors when walking left |
-| pout | 6 | One-shot annoyed feedback |
-| drag | 4 | Runtime currently holds the first drag frame for stable dragging |
-
-Historical sprite sheets, split manifests, generated reports, and backup folders have been removed. Add new runtime frames directly under the relevant action folder, or regenerate externally and copy only the final PNG sequence into `frames/`.
-
-## Verification
-
-Use the normal test suite after code or asset changes:
-
-```powershell
-npm.cmd test
-npm.cmd run smoke
-```
-
-`npm.cmd run smoke` starts Electron in smoke-test mode and exits after the renderer loads. Windows may print Chromium `os_crypt` warnings; those are not app failures if the smoke log says `renderer loaded`.
-
-`npm.cmd run audit:release` checks the files selected for the Electron package for
-credential values, runtime data, and machine-specific paths without printing secret
-contents. The `pack`, `dist`, and `dist:win` commands run this audit before packaging.
-
-## Packaging
-
-Installer and portable output are written to `release/`:
-
-```powershell
-npm.cmd run pack      # audited unpacked app for local inspection
-npm.cmd run dist:win  # NSIS installer + portable distribution
-```
-
-Portable releases are distributed as a ZIP archive containing the complete
-unpacked application folder. Extract the folder before launching `DeskPet.exe`;
-it does not require Node.js or a separate runtime installation. User settings,
-encrypted NetEase session data, and local AI credentials remain outside the
-packaged application.
-
-See `docs/BUILD.md` for packaging details and packaged data paths.
+- [架构与目录](docs/ARCHITECTURE.md)
+- [构建、发布与验证](docs/BUILD.md)
+- [第三方素材授权](frames/THIRD-PARTY.md)

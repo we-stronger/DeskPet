@@ -13,10 +13,12 @@
   let shuffleCursor = -1;
   let playMode = "sequence";
   let history = [];
+  let resumeBookmark = null;
   let stateBridge = null;
   let unsubscribeState = null;
   const stateListeners = new Set();
   let activePlayRequestId = 0;
+  let nextSongId = "";
 
   function cancelledResult(songId) {
     return {
@@ -113,6 +115,7 @@
     };
     if (item.playedAt) cloned.playedAt = item.playedAt;
     if (item.source) cloned.source = item.source;
+    if (item.coverUrl) cloned.coverUrl = item.coverUrl;
     if (item.playable === false) cloned.playable = false;
     if (item.error) cloned.error = item.error;
     return cloned;
@@ -127,6 +130,10 @@
       artist: meta.artist || (fromQueue && fromQueue.artist) || "",
       playlistId: (fromQueue && fromQueue.playlistId) || "",
       liked: meta.liked === true || (fromQueue && fromQueue.liked === true),
+      coverUrl: meta.coverUrl || (fromQueue && fromQueue.coverUrl) || "",
+      source: meta.source || (fromQueue && fromQueue.source) || "",
+      playable: fromQueue && fromQueue.playable,
+      error: fromQueue && fromQueue.error,
     });
     if (!item) return;
     item.playedAt = new Date(nowMs(deps)).toISOString();
@@ -142,6 +149,7 @@
     const hydratedSignature = queueSignature(hydratedQueue);
     if (hydratedSignature !== shuffleQueueSignature) resetShuffleOrder();
     currentQueue = hydratedQueue;
+    nextSongId = typeof source.nextSongId === "string" && currentQueue.some(item => item.id === source.nextSongId) ? source.nextSongId : "";
     const requestedIndex = Number(source.currentIndex);
     currentQueueIndex = currentQueue.length
       ? Math.max(0, Math.min(
@@ -164,6 +172,7 @@
         return true;
       })
       .slice(0, HISTORY_MAX);
+    resumeBookmark = normalizeResumeBookmark(source);
     notifyStateListeners();
     return getPlaybackState();
   }
@@ -258,7 +267,7 @@
 
   function adjacentIndex(offset, deps = {}) {
     if (!currentQueue.length || currentQueueIndex < 0) return -1;
-    if (playMode === "repeat-one" && offset > 0) {
+    if (playMode === "repeat-one" && offset > 0 && deps.reason === "ended") {
       return currentQueueIndex;
     }
     if ((playMode === "shuffle" || playMode === "heartbeat") && offset > 0) {
@@ -406,6 +415,14 @@
     return true;
   }
 
+  function clearPlaybackFailure(songId) {
+    const item = currentQueue.find((entry) => entry.id === String(songId));
+    if (!item) return false;
+    delete item.playable;
+    delete item.error;
+    return true;
+  }
+
   async function playSongWithFallback(songId, deps = {}) {
     if (!isValidSongId(songId)) {
       return { success: false, error: "invalid-id" };
@@ -415,6 +432,8 @@
     updateQueueIndex(songId);
     const result = await playDirectAudio(songId, deps, { requestId });
     if (result && result.success && isCurrentPlayRequest(requestId)) {
+      clearPlaybackFailure(songId);
+      if (String(songId) === nextSongId) nextSongId = "";
       recordHistory(songId, deps.meta, deps);
       await persistPlaybackState(deps.bridge);
     } else if (result && !result.success && isCurrentPlayRequest(requestId)
@@ -422,6 +441,29 @@
       await persistPlaybackState(deps.bridge);
     }
     return result;
+  }
+
+  function normalizeResumeBookmark(state) {
+    const track = normalizeQueueItem(state?.resume?.track || state?.history?.[0]);
+    if (!isValidSongId(track?.id)) return null;
+    const seconds = state?.resume?.seconds;
+    return { track, seconds: Number.isFinite(seconds) && seconds >= 0 && seconds <= 86400 ? seconds : 0 };
+  }
+
+  async function resumeLastPlayback(deps = {}) {
+    const requestId = activePlayRequestId;
+    const saved = await deps.bridge?.getMusicPlaybackState?.();
+    if (!isCurrentPlayRequest(requestId)) return { success: false, error: "playback-superseded" };
+    const bookmark = normalizeResumeBookmark(saved);
+    if (!bookmark) return { success: false, error: "no-song" };
+    const { track, seconds } = bookmark;
+    hydratePlaybackState(saved);
+    const queueItem = currentQueue.find(item => item.id === String(track.id));
+    return playSongWithFallback(String(track.id), {
+      ...deps,
+      ...(queueItem ? {} : { queue: [track, ...currentQueue] }),
+      meta: { ...queueMeta({ ...queueItem, ...track }), startTime: seconds },
+    });
   }
 
   function songToQueueItem(song, playlistId) {
@@ -472,14 +514,16 @@
     if (!currentQueue.length || currentQueueIndex < 0) {
       return { success: false, error: "no-queue" };
     }
-    if (playMode === "heartbeat" && offset > 0) {
+    const priorityIndex = offset > 0 && nextSongId ? currentQueue.findIndex(item => item.id === nextSongId) : -1;
+    if (playMode === "heartbeat" && offset > 0 && priorityIndex < 0) {
       const intelligenceResult = await playIntelligenceNext(deps);
       if (intelligenceResult) return intelligenceResult;
     }
     const historyIndex = offset < 0 && (playMode === "shuffle" || playMode === "heartbeat")
       ? previousHistoryIndex()
       : -1;
-    let nextIndex = historyIndex >= 0 ? historyIndex : adjacentIndex(offset, deps);
+    let nextIndex = priorityIndex >= 0 ? priorityIndex : historyIndex >= 0 ? historyIndex : adjacentIndex(offset, deps);
+    if (priorityIndex >= 0) nextSongId = "";
     let lastResult = null;
     for (let attempts = 0; attempts < currentQueue.length; attempts += 1) {
       const next = currentQueue[nextIndex];
@@ -525,6 +569,8 @@
       currentIndex: currentQueueIndex,
       current: cloneQueueItem(currentQueue[currentQueueIndex]),
       history: history.map(cloneQueueItem),
+      ...(resumeBookmark ? { resume: { track: cloneQueueItem(resumeBookmark.track), seconds: resumeBookmark.seconds } } : {}),
+      ...(nextSongId && currentQueue.some(item => item.id === nextSongId) ? { nextSongId } : {}),
     };
   }
 
@@ -564,6 +610,7 @@
     playNext,
     playPrevious,
     playSongWithFallback,
+    resumeLastPlayback,
     setPlaybackMode,
     cyclePlaybackMode,
     getPlaybackCapabilities,

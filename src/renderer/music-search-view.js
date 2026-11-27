@@ -25,7 +25,7 @@
       </div>`;
   }
 
-  function renderPlaybackList(items, { kind = "queue", currentIndex = -1 } = {}) {
+  function renderPlaybackList(items, { kind = "queue", currentIndex = -1, mode = "sequence", nextSongId = "" } = {}) {
     if (!Array.isArray(items) || items.length === 0) {
       return `<div class="music-panel-empty">${kind === "history" ? "还没有播放历史。" : "播放队列为空。"}</div>`;
     }
@@ -41,7 +41,7 @@
         ? `<span class="music-playback-unavailable">暂不可用${item.error ? `：${escapeHtml(item.error)}` : ""}</span>`
         : "";
       const isCurrent = kind === "queue" && index === currentIndex;
-      const isNext = kind === "queue" && index === currentIndex + 1;
+      const isNext = kind === "queue" && (nextSongId ? String(item.id) === nextSongId : mode === "sequence" && index === currentIndex + 1);
       const stateClass = isCurrent ? " is-current" : (isNext ? " is-next" : "");
       const marker = isCurrent
         ? '<span class="music-playback-marker">正在播放</span>'
@@ -49,7 +49,13 @@
       const deleteButton = kind === "history"
         ? `<button type="button" class="music-history-delete" data-song-id="${id}" title="删除此条记录" aria-label="删除此条记录">⌫</button>`
         : "";
-      return `<li class="music-playback-row${stateClass}" data-song-id="${id}">
+      const queueMenu = kind === "queue" ? `<details class="music-queue-menu"><summary aria-label="歌曲队列操作" title="歌曲队列操作">⋯</summary><div>
+        <button type="button" data-queue-action="next" data-song-id="${id}"${isCurrent ? " disabled" : ""}>下一首播放</button>
+        <button type="button" data-queue-action="move-up" data-song-id="${id}"${index === 0 ? " disabled" : ""}>上移</button>
+        <button type="button" data-queue-action="move-down" data-song-id="${id}"${index === items.length - 1 ? " disabled" : ""}>下移</button>
+        <button type="button" data-queue-action="remove" data-song-id="${id}"${isCurrent ? ' disabled title="当前歌曲继续播放"' : ""}>移出队列</button>
+      </div></details>` : "";
+      return `<li class="music-playback-row${stateClass}" data-song-id="${id}"${isCurrent ? ' aria-current="true"' : ""}${kind === "queue" ? ` draggable="true" data-queue-index="${index}"` : ""}>
         <div class="music-playback-row__index">${index + 1}</div>
         <div class="music-playback-row__main">
           <div><strong>${title}</strong>${marker}</div>
@@ -57,13 +63,13 @@
         </div>
         <div class="music-playback-row__actions">
           <button type="button" class="music-playback-play" data-song-id="${id}" title="播放" aria-label="播放">▶</button>
-          ${deleteButton}
+          ${deleteButton}${queueMenu}
         </div>
       </li>`;
     }).join("");
     const toolbar = kind === "history"
       ? '<div class="music-playback-toolbar"><span>最近播放</span><button type="button" class="music-history-clear">清空</button></div>'
-      : '<div class="music-playback-toolbar"><span>当前播放队列</span></div>';
+      : `<div class="music-playback-toolbar"><span>当前播放队列 · ${items.length} 首</span><button type="button" data-queue-action="clear">清空待播</button></div>`;
     return `${toolbar}<ol class="music-playback-list" data-playback-kind="${kind}">${rows}</ol>`;
   }
 

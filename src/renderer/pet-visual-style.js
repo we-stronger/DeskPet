@@ -13,14 +13,14 @@
     return Math.max(0, Math.min(MAX_VISUAL_SCALE, value));
   }
 
-  function visualBoxForScale(stageSize, scale) {
+  function visualBoxForScale(stageSize, scale, pose) {
     const safeScale = clampScale(scale);
     const stageWidth = Math.max(0, Math.round(Number(stageSize.width) || 0));
     const stageHeight = Math.max(0, Math.round(Number(stageSize.height) || 0));
     const width = Math.round(stageWidth * safeScale);
     const height = Math.round(stageHeight * safeScale);
 
-    return {
+    const box = {
       width,
       height,
       left: Math.round((stageWidth - width) / 2),
@@ -28,10 +28,17 @@
         ? Math.max(0, Math.round((stageHeight - height) / 2))
         : 0,
     };
+    if (pose === "headphones") {
+      // Match the standing sprite's visible height and keep the feet on its baseline.
+      const correctedHeight = Math.round(height * (488 / 593) * (724 / 512));
+      box.bottom += Math.round(height * 8 / 512 - correctedHeight * 51 / 724);
+      box.height = correctedHeight;
+    }
+    return box;
   }
 
-  function applyPetVisualStyle(element, stageSize, scale) {
-    const box = visualBoxForScale(stageSize, scale);
+  function applyPetVisualStyle(element, stageSize, scale, pose) {
+    const box = visualBoxForScale(stageSize, scale, pose);
     if (runtimeStyle) {
       runtimeStyle.apply(element, "pet-visual", {
         width: `${box.width}px`,

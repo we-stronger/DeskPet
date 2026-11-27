@@ -33,6 +33,8 @@
       sleepAfterMs = 5 * 60 * 1000,
       walkChance = 0.08,
       walkCooldownMs = 45000,
+      expressionCooldownMs = 90000,
+      expressionChance = 1,
       energyDrainPerTick = 0,
       sleepEnergyRecoveryPerTick = 6,
       happyMoodThreshold = 85,
@@ -58,6 +60,8 @@
       this.sleepAfterMs = sleepAfterMs;
       this.walkChance = walkChance;
       this.walkCooldownMs = walkCooldownMs;
+      this.expressionCooldownMs = expressionCooldownMs;
+      this.expressionChance = expressionChance;
       this.energyDrainPerTick = energyDrainPerTick;
       this.sleepEnergyRecoveryPerTick = sleepEnergyRecoveryPerTick;
       this.happyMoodThreshold = happyMoodThreshold;
@@ -71,6 +75,7 @@
       this.random = random;
       this.lastInteractionAt = this.now();
       this.lastWalkAt = Number.NEGATIVE_INFINITY;
+      this.lastExpressionAt = Number.NEGATIVE_INFINITY;
       this.lastTapAt = Number.NEGATIVE_INFINITY;
       this.tapCombo = 0;
       this.sleeping = restoredState.sleeping;
@@ -268,12 +273,12 @@
         return { action: "idle", reason: "focus" };
       }
 
-      if (this.mood <= this.poutMoodThreshold) {
-        return { action: "pout" };
-      }
-
-      if (this.mood >= this.happyMoodThreshold && this.affinity >= this.happyAffinityThreshold) {
-        return { action: "happy" };
+      const expression = this.mood <= this.poutMoodThreshold ? "pout"
+        : this.mood >= this.happyMoodThreshold && this.affinity >= this.happyAffinityThreshold ? "happy" : "";
+      if (expression && this.now() - this.lastExpressionAt >= this.expressionCooldownMs
+        && (this.expressionChance === 1 || this.random() < this.expressionChance)) {
+        this.lastExpressionAt = this.now();
+        return { action: expression };
       }
 
       if (this.now() - this.lastWalkAt >= this.walkCooldownMs && this.random() < this.walkChance) {
